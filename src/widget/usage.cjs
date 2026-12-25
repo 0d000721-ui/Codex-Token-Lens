@@ -495,7 +495,7 @@ function renderCard(snap,id,options,locale){
     thread:panel(snap.total,'thread'),turn:panel(snap.turn,'turn')});
   if(/undefined|NaN|\{\{/.test(html))throw Error('Incomplete snapshot');
   const digest=createHash('sha256').update(html).digest('hex').slice(0,20);
-  return {name:'token-usage-glass-'+locale+'-'+digest+'.html',html};
+  return {name:'token-usage-glass-'+locale.toLowerCase()+'-'+digest+'.html',html};
 }
 async function main(){
   const id=normalized(process.env.CODEX_THREAD_ID);

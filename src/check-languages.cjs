@@ -78,7 +78,7 @@ test('card locale respects legacy installs, byte limits and BOM choices', t => {
     const out=require('node:child_process').execFileSync(process.execPath,
       ['--import=data:text/javascript,'+encodeURIComponent(mock),path.join(dir,'usage.cjs')],
       {env:{...process.env,CODEX_HOME:home,CODEX_THREAD_ID:thread,CODEX_SESSION_ID:thread},windowsHide:true,encoding:'utf8'});
-    assert.ok(out.includes('glass-'+expected+'-'),out);
+    assert.ok(out.includes('glass-'+expected.toLowerCase()+'-'),out);
   }
   check(null,'ko');
   fs.writeFileSync(path.join(dir,'install-state.json'),'{"Version":1}');

@@ -4,7 +4,7 @@
 
 Windows에서 이 PC의 Codex 토큰 사용량, 캐시 적중률, 첫 토큰 대기 시간, 출력 속도를 확인할 수 있습니다. 각 답변 아래에 사용량 카드를 표시하고 데스크톱 대시보드에서 대화, 턴, 날짜, 모델, 개별 호출별로 사용 내역을 살펴볼 수 있습니다.
 
-[v1.2.0 Windows x64 설치 파일 다운로드](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [설치 및 관리 안내(중국어)](安装与管理.md) · [대시보드 및 빌드 안내(중국어)](看板使用与编译.md) · [라이선스](LICENSE)
+[v1.2.1 Windows x64 설치 파일 다운로드](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [설치 및 관리 안내(중국어)](安装与管理.md) · [대시보드 및 빌드 안내(중국어)](看板使用与编译.md) · [라이선스](LICENSE)
 
 아래 화면은 예시 데이터를 사용한 한국어 화면입니다.
 
@@ -57,7 +57,7 @@ Windows x64, .NET Framework 4.8, Microsoft Edge WebView2 런타임이 필요합�
 
 ## 소스에서 빌드하기
 
-[v1.2.0 릴리스 페이지](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.0)에서 `Codex-Token-Lens-v1.2.0-source.zip`을 다운로드합니다. SHA-256 값이 `SHA256SUMS.txt`의 같은 파일명 옆에 적힌 값과 일치하면 압축을 풉니다. 소스 루트에서 Windows PowerShell을 열고 다음 명령을 실행합니다.
+[v1.2.1 릴리스 페이지](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.1)에서 `Codex-Token-Lens-v1.2.1-source.zip`을 다운로드합니다. SHA-256 값이 `SHA256SUMS.txt`의 같은 파일명 옆에 적힌 값과 일치하면 압축을 풉니다. 소스 루트에서 Windows PowerShell을 열고 다음 명령을 실행합니다.
 
 ```powershell
 & .\src\build.ps1

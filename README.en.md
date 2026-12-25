@@ -4,7 +4,7 @@
 
 Track Codex token usage, cache hit rate, time to first token, and output speed on Windows. The card below a reply shows totals for the conversation or the current turn. Use the desktop dashboard to explore usage by conversation, turn, date, model, or individual call.
 
-[Download v1.2.0 for Windows x64](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [Installation guide in Chinese](安装与管理.md) · [Dashboard and build guide in Chinese](看板使用与编译.md) · [License](LICENSE)
+[Download v1.2.1 for Windows x64](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [Installation guide in Chinese](安装与管理.md) · [Dashboard and build guide in Chinese](看板使用与编译.md) · [License](LICENSE)
 
 ![Card settings and preview with sample data](docs/en/settings.png)
 
@@ -57,7 +57,7 @@ To uninstall, open the installation controls in the manager. For command-line re
 
 ## Build from source
 
-Download `Codex-Token-Lens-v1.2.0-source.zip` from the [v1.2.0 release](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.0). Compare its SHA-256 checksum with the matching entry in `SHA256SUMS.txt` before extracting it. Open Windows PowerShell in the source root and run the following command.
+Download `Codex-Token-Lens-v1.2.1-source.zip` from the [v1.2.1 release](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.1). Compare its SHA-256 checksum with the matching entry in `SHA256SUMS.txt` before extracting it. Open Windows PowerShell in the source root and run the following command.
 
 ```powershell
 & .\src\build.ps1

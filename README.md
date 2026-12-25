@@ -4,7 +4,7 @@
 
 在 Windows 上查看本机 Codex 的 Token 用量、缓存命中率、首 Token 延迟和输出速度。回复下方的用量卡可在**对话累计**和**本轮**之间切换。桌面看板提供按会话、轮次、日期、模型和单次调用划分的明细。
 
-[下载 v1.2.0 安装包（Windows x64）](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [安装与卸载](安装与管理.md) · [看板使用与编译](看板使用与编译.md) · [许可证](LICENSE)
+[下载 v1.2.1 安装包（Windows x64）](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [安装与卸载](安装与管理.md) · [看板使用与编译](看板使用与编译.md) · [许可证](LICENSE)
 
 ![简体中文界面的卡片设置和示例预览](docs/settings.png)
 
@@ -57,7 +57,7 @@
 
 ## 从源码构建
 
-从 [v1.2.0 发布页](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.0) 下载 `Codex-Token-Lens-v1.2.0-source.zip`，按 `SHA256SUMS.txt` 中同名文件的 SHA-256 校验后解压。在源码根目录打开 Windows PowerShell，运行以下命令。
+从 [v1.2.1 发布页](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.1) 下载 `Codex-Token-Lens-v1.2.1-source.zip`，按 `SHA256SUMS.txt` 中同名文件的 SHA-256 校验后解压。在源码根目录打开 Windows PowerShell，运行以下命令。
 
 ```powershell
 & .\src\build.ps1

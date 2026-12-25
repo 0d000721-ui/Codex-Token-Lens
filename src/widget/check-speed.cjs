@@ -119,7 +119,7 @@ test('CLI reads sibling Card on every invocation and disabled mode emits nothing
   assert.equal(run(),next);
   const file=fs.readdirSync(dir).find(name=>next.includes(name));
   assert.doesNotMatch(fs.readFileSync(path.join(dir,file),'utf8'),/命中/);
-  assert.match(run('ko-KR'),/glass-zh-CN-/);
+  assert.match(run('ko-KR'),/glass-zh-cn-/);
   fs.writeFileSync(language,'\ufeffja','utf16le');
   assert.match(run('ko-KR'),/glass-ja-/);
   fs.writeFileSync(language,Buffer.from('\ufeffko','utf16le').swap16());
@@ -129,13 +129,16 @@ test('CLI reads sibling Card on every invocation and disabled mode emits nothing
   fs.writeFileSync(language,'auto');
   for(const [system,expected] of [['zh-Hant','zh-TW'],['zh-HK','zh-TW'],['zh-MO','zh-TW'],['zh-TW','zh-TW'],
     ['zh-SG','zh-CN'],['ja-JP','ja'],['ko-KR','ko'],['de-DE','en']]){
-   assert.ok(run(system).includes('glass-'+expected+'-'),system);
+   assert.ok(run(system).includes('glass-'+expected.toLowerCase()+'-'),system);
   }
   for(const code of ['zh-CN','zh-TW','en','ja','ko']){
    fs.writeFileSync(language,'\ufeff'+code+'\r\n');
    const reference=run(code==='ja'?'en':'ja');
-   const name=fs.readdirSync(dir).find(n=>reference.includes(n));
-   assert.ok(name.startsWith('token-usage-glass-'+code+'-'));
+   const ref=reference.trim().match(/^\ue200visualize\ue202(\{.+\})\ue201$/);
+   assert.ok(ref,reference);
+   const name=path.basename(JSON.parse(ref[1]).path);
+   assert.match(name,/^[a-z0-9]+(?:-[a-z0-9]+)*\.html$/);
+   assert.ok(name.startsWith('token-usage-glass-'+code.toLowerCase()+'-'));
    assert.ok(fs.readFileSync(path.join(dir,name),'utf8').includes('lang="'+code+'"'));
   }
   fs.writeFileSync(language,'"><script>alert(1)</script>');
