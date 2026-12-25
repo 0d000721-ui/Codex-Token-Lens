@@ -532,7 +532,7 @@ class Meter {
     class Snapshot {
         public FileId Id;
         public long Changed;
-        public string Boundary,Hash;
+        public string Boundary,Hash,RecentHash;
     }
     Dictionary<LogPart,Snapshot> snapshots=new Dictionary<LogPart,Snapshot>();
     static string Digest(FileStream file){
@@ -577,14 +577,19 @@ class Meter {
                 using(var file=new FileStream(f.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
                     var stamp=stamps[i]=Inspect(file);
                     bool same=!rebuild&&old!=null&&stamp.Id.Equals(priorStamp.Id);
+                    // Two rewrites can share the same Windows change-time tick.
+                    bool recent=stamp.Changed!=0&&Math.Abs(DateTime.UtcNow.ToFileTimeUtc()-stamp.Changed)<TimeSpan.TicksPerMillisecond*100;
                     if(same&&old.Size==f.Length&&old.Modified==f.LastWriteTimeUtc.Ticks&&
-                       stamp.Changed==priorStamp.Changed&&stamp.Hash==priorStamp.Hash){
+                       stamp.Changed==priorStamp.Changed&&stamp.Hash==priorStamp.Hash&&
+                       (priorStamp.RecentHash==null||priorStamp.RecentHash==Digest(file))){
+                        if(!recent)priorStamp.RecentHash=null;
                         next[i]=old;stamps[i]=priorStamp;return;
                     }
                     Interlocked.Increment(ref changes);
+                    if(recent)stamp.RecentHash=Digest(file);
                     string path=null;
                     if(z){
-                        string digest=stamp.Hash??Digest(file);
+                        string digest=stamp.Hash??stamp.RecentHash??Digest(file);
                         path=Path.Combine(cache,Data.Hash("v2/"+f.FullName+"/"+digest)+".bin");
                         var cached=rebuild?null:LogPart.Load(path,f);
                         if(cached!=null){next[i]=cached;return;}
