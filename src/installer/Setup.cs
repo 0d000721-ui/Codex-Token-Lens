@@ -19,7 +19,7 @@ sealed class CardOptions {
     public int Blur=15, Radius=14;
     public void Validate(){
         if((Scope!="thread"&&Scope!="turn")||(Accent!="blue"&&Accent!="orange"&&Accent!="green")||
-            Blur<0||Blur>30||Radius<0||Radius>28)throw new InvalidDataException("用量卡选项无效。");
+            Blur<0||Blur>30||Radius<0||Radius>28)throw new InvalidDataException(LensLanguage.T("用量卡选项无效。"));
     }
 }
 sealed class Settings {
@@ -46,7 +46,7 @@ sealed class ManagedPart {
             return text+separator+replacement+nl;
         }
         if(a<0 || b<a || a!=text.LastIndexOf(start,StringComparison.Ordinal) || b!=text.LastIndexOf(end,StringComparison.Ordinal))
-            throw new InvalidDataException("发现重复或不完整的用量卡标记，已停止。请检查 "+start);
+            throw new InvalidDataException(LensLanguage.T("发现重复或不完整的用量卡标记，已停止。请检查 ")+start);
         b+=end.Length;
         if(replacement!=null){
             string old=text.Substring(a,b-a);
@@ -71,7 +71,7 @@ sealed class Changes {
     public static void CheckPath(string path){
         for(string x=Path.GetFullPath(path);x!=null;x=Path.GetDirectoryName(x)){
             if((Directory.Exists(x)||File.Exists(x)) && (File.GetAttributes(x)&FileAttributes.ReparsePoint)!=0)
-                throw new IOException("为避免写到链接目标，已停止。请检查 "+x);
+                throw new IOException(LensLanguage.T("为避免写到链接目标，已停止。请检查 ")+x);
         }
     }
     public static byte[] Read(string path){
@@ -83,7 +83,7 @@ sealed class Changes {
         if(!Equal(before,after))entries.Add(new Change{Path=path,Before=before,After=after});
     }
     static void Write(string path,byte[] expected,byte[] value){
-        if(!Equal(Read(path),expected))throw new IOException("文件正在被其他程序修改，请稍后重试。\n"+path);
+        if(!Equal(Read(path),expected))throw new IOException(LensLanguage.T("文件正在被其他程序修改，请稍后重试。\n")+path);
         if(value==null){ File.Delete(path);return; }
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -108,13 +108,13 @@ sealed class Changes {
             foreach(var c in entries){
                 Write(c.Path,c.Before,c.After);
                 done.Push(c);
-                if(!Equal(Read(c.Path),c.After))throw new IOException("校验失败 "+c.Path);
+                if(!Equal(Read(c.Path),c.After))throw new IOException(LensLanguage.T("校验失败 ")+c.Path);
             }
         }catch(Exception problem){
             var failed=new List<string>();
             while(done.Count>0){var c=done.Pop();try{Write(c.Path,c.After,c.Before);}catch{failed.Add(c.Path);}}
-            if(failed.Count>0)throw new IOException("部分文件未能自动恢复，请检查备份 "+backup+"\n"+String.Join("\n",failed));
-            throw new IOException("操作未完成，已撤回本次更改。\n"+problem.Message);
+            if(failed.Count>0)throw new IOException(LensLanguage.T("部分文件未能自动恢复，请检查备份 ")+backup+"\n"+String.Join("\n",failed));
+            throw new IOException(LensLanguage.T("操作未完成，已撤回本次更改。\n")+problem.Message);
         }
     }
 }
@@ -139,21 +139,30 @@ sealed class Setup {
     public readonly string Folder;
     public int Percent{get;private set;}
     public bool Glass{get;private set;}
-    public string Notice{get;private set;}
+    bool reload,kept,noNode;
+    public string Notice{
+        get{
+            var parts=new List<string>();
+            if(reload)parts.Add(LensLanguage.T("重新启动 DreamSkin 后应用新样式。"));
+            if(kept)parts.Add(LensLanguage.T(" 已保留修改过的旧版看板。").Trim());
+            if(noNode)parts.Add(LensLanguage.T(" 对话卡需使用 Codex 内置或系统 Node.js。").Trim());
+            return String.Join(" ",parts);
+        }
+    }
     public bool? DesktopActivated{get;private set;}
-    public const string DesktopFailure="未能打开 ChatGPT，请确认已安装桌面端后重试。";
+    public static string DesktopFailure{get{return LensLanguage.T("未能打开 ChatGPT，请确认已安装桌面端后重试。");}}
     public bool IsInstalled(){
         return File.Exists(record)&&Components.All(name=>File.Exists(ComponentPath(name)));
     }
     public void LoadSettings(){
-        if(!IsInstalled())throw new IOException("用量卡尚未安装或文件不完整，请先运行安装程序。");
+        if(!IsInstalled())throw new IOException(LensLanguage.T("用量卡尚未安装或文件不完整，请先运行安装程序。"));
         var state=Json.Deserialize<Settings>(Decode(Changes.Read(record)));
-        if(state==null||state.Version!=1)throw new InvalidDataException("安装记录无法识别。");
+        if(state==null||state.Version!=1)throw new InvalidDataException(LensLanguage.T("安装记录无法识别。"));
         Glass=File.Exists(style);
         Percent=state.Transparency;
         Card=state.Card??new CardOptions();
         GlassStyle(Percent,Card);
-        Notice="";
+        noNode=!HasNode();
     }
     string ComponentPath(string name){return Path.Combine(name==Dashboard?boardDir:Folder,name);}
     public bool EnterDesktop(){
@@ -165,7 +174,7 @@ sealed class Setup {
         string s=Environment.GetEnvironmentVariable(key);
         if(String.IsNullOrWhiteSpace(s))s=fallback;
         if(!Path.IsPathRooted(s)||s.StartsWith(@"\\")||s.Length<4||s[1]!=':'||s[2]!='\\'&&s[2]!='/')
-            throw new IOException(key+" 需要本机绝对路径。");
+            throw new IOException(key+LensLanguage.T(" 需要本机绝对路径。"));
         return Path.GetFullPath(s);
     }
     public Setup(){
@@ -184,13 +193,13 @@ sealed class Setup {
     public static byte[] Resource(string name){
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload."+name))
         using(var buf=new MemoryStream()){
-            if(stream==null)throw new InvalidDataException("安装包缺少组件 "+name);
+            if(stream==null)throw new InvalidDataException(LensLanguage.T("安装包缺少组件 ")+name);
             stream.CopyTo(buf);return buf.ToArray();
         }
     }
     static string Hash(byte[] b){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(b)).Replace("-","");}
     static string GlassStyle(int transparency,CardOptions options){
-        if(transparency<0 || transparency>95)throw new ArgumentOutOfRangeException("transparency","透明度范围为 0 至 95。");
+        if(transparency<0 || transparency>95)throw new ArgumentOutOfRangeException("transparency",LensLanguage.T("透明度范围为 0 至 95。"));
         options.Validate();
         string css=Decode(Resource("host.css"));
         return css.Replace("20%, transparent",(100-transparency).ToString(CultureInfo.InvariantCulture)+"%, transparent")
@@ -217,12 +226,12 @@ sealed class Setup {
     }
     public void SaveAppearance(int transparency){SaveCard(Card,transparency);}
     public void SaveCard(CardOptions value,int transparency){
-        if(value==null)throw new InvalidDataException("未收到用量卡设置。");
+        if(value==null)throw new InvalidDataException(LensLanguage.T("未收到用量卡设置。"));
         var patch=GlassStyle(transparency,value);
         var pending=new Changes();
         var old=Changes.Read(record);
         var state=Json.Deserialize<Settings>(Decode(old));
-        if(state==null||state.Version!=1)throw new IOException("设置文件已更改，请重新打开安装包。");
+        if(state==null||state.Version!=1)throw new IOException(LensLanguage.T("设置文件已更改，请重新打开安装包。"));
         var css=File.Exists(style)?Changes.Read(style):null;
         var changed=false;
         if(css!=null){
@@ -236,7 +245,7 @@ sealed class Setup {
         pending.Commit(backups);
         Percent=transparency;
         Card=value;Glass=css!=null;
-        Notice=changed&&!ReloadSkin()?"重新启动 DreamSkin 后应用新样式。":"";
+        reload=changed&&!ReloadSkin();
     }
     static bool IsOverride(string path){
         return !String.IsNullOrWhiteSpace(Decode(Changes.Read(path)).TrimStart('\uFEFF'));
@@ -281,9 +290,9 @@ sealed class Setup {
     }
     public string Update(bool uninstall,int? percent){
         byte[] oldState=Changes.Read(record);
-        if(uninstall&&oldState==null)return "未检测到此安装包管理的用量卡。";
+        if(uninstall&&oldState==null)return LensLanguage.T("未检测到此安装包管理的用量卡。");
         var state=oldState==null?new Settings():Json.Deserialize<Settings>(Decode(oldState));
-        if(state==null||state.Version!=1||state.Files==null)throw new InvalidDataException("安装记录无法识别，已保留原文件。");
+        if(state==null||state.Version!=1||state.Files==null)throw new InvalidDataException(LensLanguage.T("安装记录无法识别，已保留原文件。"));
         var pending=new Changes();
         string global=Path.Combine(home,"AGENTS.md"),over=Path.Combine(home,"AGENTS.override.md");
         bool useOverride=uninstall?state.Override:IsOverride(over);
@@ -302,6 +311,14 @@ sealed class Setup {
         state.Override=useOverride;
         string outDoc=Doc.Edit(Decode(orig),uninstall?null:Decode(Resource("instructions.md")),ref state.DocSeparator);
         var keep=new List<string>();
+        var languageFile=Path.Combine(Folder,"language.txt");
+        var language=Changes.Read(languageFile);
+        if(!uninstall&&language==null){
+            string initial=oldState!=null||Decode(orig).Contains("<!-- codex-token-widget:start -->")?"zh-CN":"auto";
+            pending.Add(languageFile,null,Utf8.GetBytes(initial));
+        }
+        if(uninstall&&language!=null&&LensLanguage.Supported(Decode(language).Trim()))
+            pending.Add(languageFile,language,null);
         string legacy=Path.Combine(Folder,Dashboard);
         string legacyHash;
         if(File.Exists(legacy)){
@@ -343,23 +360,22 @@ sealed class Setup {
         pending.Add(record,oldState,uninstall?null:Utf8.GetBytes(Json.Serialize(state)));
         pending.Commit(backups);
         Percent=state.Transparency;
+        if(!uninstall)LensLanguage.Refresh();
         bool needsReload=skinChanged&&!ReloadSkin();
-        string notice=needsReload?" 重新启动 DreamSkin 后应用外观更改。":"";
+        string notice=needsReload?LensLanguage.T(" 重新启动 DreamSkin 后应用外观更改。"):"";
         if(uninstall){
             foreach(string dir in new[]{Folder,boardDir}){
                 if(Directory.Exists(dir)&&!Directory.EnumerateFileSystemEntries(dir).Any())
                     try{Directory.Delete(dir,false);}catch(IOException){}catch(UnauthorizedAccessException){}
             }
-            return "已移除用量卡和配套看板。历史对话、用量快照及备份已保留。"+notice+(keep.Count>0?"\n已保留修改过的文件 "+String.Join("、",keep):"");
+            return LensLanguage.T("已移除用量卡和配套看板。历史对话、用量快照及备份已保留。")+notice+(keep.Count>0?LensLanguage.T("\n已保留修改过的文件 ")+String.Join(LensLanguage.T("、"),keep):"");
         }
-        Notice=notice.Trim();
-        if(keep.Count>0)Notice+=" 已保留修改过的旧版看板。";
-        if(!HasNode())Notice+=" 对话卡需使用 Codex 内置或系统 Node.js。";
-        return "用量卡已安装。"+Notice;
+        reload=needsReload;kept=keep.Count>0;noNode=!HasNode();
+        return (LensLanguage.T("用量卡已安装。")+" "+Notice).TrimEnd();
     }
     public void OpenDashboard(){
         string exe=ComponentPath(Dashboard);
-        if(Hash(Changes.Read(exe)??new byte[0])!=Hash(Resource(Dashboard)))throw new IOException("看板文件已更改，请重新运行安装包。");
+        if(Hash(Changes.Read(exe)??new byte[0])!=Hash(Resource(Dashboard)))throw new IOException(LensLanguage.T("看板文件已更改，请重新运行安装包。"));
         var start=new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=boardDir};
         start.EnvironmentVariables["CODEX_HOME"]=home;
         Process.Start(start);
@@ -377,7 +393,7 @@ static class Program {
             int? percent=null;
             for(int i=0;i<args.Length;i++){
                 if(args[i]=="--transparency"&&i+1<args.Length)percent=Int32.Parse(args[++i],CultureInfo.InvariantCulture);
-                else if(args[i]!="--quiet"&&args[i]!="--uninstall"&&args[i]!="--install"&&args[i]!="--manage"&&args[i]!="--settings")throw new ArgumentException("不支持的参数 "+args[i]);
+                else if(args[i]!="--quiet"&&args[i]!="--uninstall"&&args[i]!="--install"&&args[i]!="--manage"&&args[i]!="--settings")throw new ArgumentException(LensLanguage.T("不支持的参数 ")+args[i]);
             }
             if(!quiet){
                 try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){SetProcessDPIAware();}
@@ -391,13 +407,13 @@ static class Program {
                 if(!first){
                     if(args.Length==1&&setup.OpenSettings){WindowsUI.RestoreSettings();return 0;}
                     if(launch&&!setup.IsInstalled())
-                        throw new InvalidOperationException("当前配置下用量卡尚未安装或文件不完整。请先在托盘菜单中选择「退出托盘」，再运行安装程序。");
+                        throw new InvalidOperationException(LensLanguage.T("当前配置下用量卡尚未安装或文件不完整。请先在托盘菜单中选择「退出托盘」，再运行安装程序。"));
                     if(launch&&setup.EnterDesktop())return 0;
                     if(launch||(args.Length==1&&args[0]=="--manage")){
                         WindowsUI.Restore(launch?Setup.DesktopFailure:null);
                         return 0;
                     }
-                    throw new InvalidOperationException("安装管理器已在运行，请先在托盘菜单中选择「退出托盘」。");
+                    throw new InvalidOperationException(LensLanguage.T("安装管理器已在运行，请先在托盘菜单中选择「退出托盘」。"));
                 }
                 if(setup.OpenSettings&&!uninstall&&!percent.HasValue){
                     setup.LoadSettings();

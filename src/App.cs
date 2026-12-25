@@ -19,7 +19,7 @@ static class App {
     public static string Bin;
     public static byte[] Resource(string name){
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){
-            if(s==null)throw new Exception("程序组件缺失 "+name);
+            if(s==null)throw new Exception(LensLanguage.T("程序组件缺失 ")+name);
             using(var buf=new MemoryStream()){s.CopyTo(buf);return buf.ToArray();}
         }
     }
@@ -37,7 +37,7 @@ static class App {
             if(!File.Exists(path)||!sha.ComputeHash(File.ReadAllBytes(path)).SequenceEqual(sha.ComputeHash(content)))
                 File.WriteAllBytes(path,content);
         }
-        if(LoadLibraryW(path)==IntPtr.Zero)throw new Exception("无法载入 "+name);
+        if(LoadLibraryW(path)==IntPtr.Zero)throw new Exception(LensLanguage.T("无法载入 ")+name);
     }
     [STAThread] static void Main(){
         try{
@@ -68,7 +68,7 @@ static class App {
                 Run();
                 GC.KeepAlive(instance);
             }
-        }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"Codex 用量",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,LensLanguage.T("Codex 用量"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
     }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void Run(){CoreWebView2Environment.SetLoaderDllFolderPath(Bin);Application.Run(new Dashboard());}
@@ -78,7 +78,6 @@ class Dashboard:Form {
     readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
     readonly Meter meter;
     readonly string codexHome;
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint RegisterWindowMessage(string message);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wParam,IntPtr lParam);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
@@ -90,7 +89,7 @@ class Dashboard:Form {
     Size Pixels(int w,int h){return new Size((int)(w*scale),(int)(h*scale));}
     public Dashboard(){
         using(var g=CreateGraphics())scale=g.DpiX/96f;
-        Text="Codex 用量"; BackColor=Color.FromArgb(245,248,249);
+        Text=LensLanguage.T("Codex 用量"); BackColor=Color.FromArgb(245,248,249);
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition=FormStartPosition.CenterScreen;
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -105,7 +104,12 @@ class Dashboard:Form {
         timer.Interval=5000;
         timer.Tick+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)RefreshData(false);};
         Shown+=Initialize;
+        LensLanguage.Watch(this,ApplyLanguage);
         FormClosing+=(s,e)=>{timer.Stop();};
+    }
+    void ApplyLanguage(){
+        Text=LensLanguage.T("Codex 用量");
+        if(view.CoreWebView2!=null)Send(Data.Json().Serialize(new{kind="language",language=LensLanguage.Choice,locale=LensLanguage.Locale}));
     }
     async void Initialize(object sender,EventArgs args){
         var profile=Path.Combine(App.Local,"view");
@@ -127,27 +131,32 @@ class Dashboard:Form {
             web.WebMessageReceived+=(s,e)=>{
                 try{
                     string msg=e.TryGetWebMessageAsString();
-                    if(msg=="ready"||msg=="refresh"){RefreshData(true);timer.Start();}
+                    if(msg=="ready"||msg=="refresh"){if(msg=="ready")ApplyLanguage();RefreshData(true);timer.Start();}
+                    else if(msg.StartsWith("language/",StringComparison.Ordinal)){
+                        try{LensLanguage.Save(msg.Substring(9));}
+                        catch(Exception){throw new IOException(LensLanguage.T("语言设置未保存，请重试。"));}
+                        finally{ApplyLanguage();}
+                    }
                     else if(msg=="mini")Toggle();
                     else if(msg=="card-settings")OpenCardSettings();
                     else if(msg=="license")Send(Data.Json().Serialize(new{kind="license",text=App.TextFile("ProjectLicense")+"\n\n"+App.TextFile("ZstdLicense")+"\n\n"+App.TextFile("WVLicense")+"\n\n"+App.TextFile("WVNotice")}));
                     else if(msg.StartsWith("csv|",StringComparison.Ordinal))BeginInvoke((Action)(()=>Export(msg.Substring(4))));
-                }catch(Exception ex){MessageBox.Show(this,ex.Message,"Codex 用量");}
+                }catch(Exception ex){MessageBox.Show(this,ex.Message,LensLanguage.T("Codex 用量"));}
             };
             web.NavigateToString(App.TextFile("ui"));
         }catch(Exception ex){
             var cause=ex.GetBaseException();
             var resourceBusy=unchecked((int)0x800700AA);
             var message=ex.HResult==resourceBusy||cause.HResult==resourceBusy
-                ?"WebView2 无法打开看板，资源正被占用（0x800700AA）。请关闭正在运行的看板后重试。\n看板路径 "+Application.ExecutablePath+"\n数据目录 "+profile
-                :"无法启动界面，请检查 Microsoft Edge WebView2 运行时。\n"+cause.Message;
+                ?LensLanguage.T("WebView2 无法打开看板，资源正被占用（0x800700AA）。请关闭正在运行的看板后重试。\n看板路径 ")+Application.ExecutablePath+LensLanguage.T("\n数据目录 ")+profile
+                :LensLanguage.T("无法启动界面，请检查 Microsoft Edge WebView2 运行时。\n")+cause.Message;
             MessageBox.Show(this,message,Text);
             Close();
         }
     }
     void OpenCardSettings(){
         try{
-            var manager=FindWindow(null,"Codex 用量 · 安装与管理");
+            var manager=LensLanguage.FindManager();
             if(manager!=IntPtr.Zero){
                 var message=RegisterWindowMessage("CodexTokenLens.OpenCardSettings.v1");
                 uint pid;
@@ -157,7 +166,7 @@ class Dashboard:Form {
             }
             LaunchSettings();
         }catch(Exception){
-            MessageBox.Show(this,"无法打开卡片设置。请重新运行安装程序，然后重试。",Text,MessageBoxButtons.OK,MessageBoxIcon.Information);
+            MessageBox.Show(this,LensLanguage.T("无法打开卡片设置。请重新运行安装程序，然后重试。"),Text,MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
     }
     void LaunchSettings(){
@@ -213,12 +222,12 @@ class Dashboard:Form {
     }
     void Export(string text){
         try{
-        using(var save=new SaveFileDialog{Filter="CSV 表格 (*.csv)|*.csv",FileName="Codex用量-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".csv",DefaultExt="csv",AddExtension=true,OverwritePrompt=true}){
+        using(var save=new SaveFileDialog{Filter=LensLanguage.T("CSV 表格 (*.csv)|*.csv"),FileName=LensLanguage.T("Codex用量-")+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".csv",DefaultExt="csv",AddExtension=true,OverwritePrompt=true}){
             if(save.ShowDialog(this)==DialogResult.OK){
                 File.WriteAllText(save.FileName,text,new UTF8Encoding(true));Send("{\"kind\":\"saved\"}");
             }
         }
-        }catch(Exception ex){MessageBox.Show(this,ex.Message,"CSV 保存失败");}
+        }catch(Exception ex){MessageBox.Show(this,ex.Message,LensLanguage.T("CSV 保存失败"));}
     }
     void Send(string data){
         if(IsDisposed||Disposing||view.IsDisposed||view.CoreWebView2==null)return;

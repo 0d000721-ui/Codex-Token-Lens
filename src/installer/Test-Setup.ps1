@@ -72,7 +72,7 @@ try {
     $routing = Join-Path $root 'LaunchTests.exe'
     $options = @('/nologo','/platform:x64','/codepage:65001','/main:TokenLensSetup.WindowsUI',
         '/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll',"/out:$routing",
-        "$PSScriptRoot\Setup.cs","$PSScriptRoot\LaunchTests.cs","/res:$SetupExe,payload.Codex用量.exe")
+        "$PSScriptRoot\Setup.cs","$PSScriptRoot\LaunchTests.cs","$PSScriptRoot\..\LensLanguage.cs","$PSScriptRoot\..\NativeText.cs","/res:$SetupExe,payload.Codex用量.exe")
     foreach ($name in 'widget.html','panel.html','usage.cjs','instructions.md','host.css') {
         $options += "/res:$PSScriptRoot\..\widget\$name,payload.$name"
     }

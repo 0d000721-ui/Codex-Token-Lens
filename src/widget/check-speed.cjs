@@ -7,11 +7,11 @@ const start=(s,t)=>event(s,{type:'task_started',turn_id:t});
 const usage=n=>({input_tokens:1000,cached_input_tokens:875,output_tokens:n,reasoning_output_tokens:10,total_tokens:1000+n});
 const resp=(s,t,n,sum,key=t+s,thread=id)=>event(s,{thread_id:thread,turn_id:t,response_id:key,usage:usage(n),thread_token_usage:usage(sum),turn_token_usage:usage(n)},'token_usage_record');
 const tool=(s,size=3)=>event(s,{type:'custom_tool_call_output',output:'x'.repeat(size)},'response_item');
-function fixture(rows,options){
+function fixture(rows,options,locale){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'tps-cases-')),file=path.join(tmp,'fixture.jsonl');
  try{
   fs.writeFileSync(file,rows.join('\n')+'\n');
-  const snap=meter.scan(file,id),{html}=meter.view(snap,id,options);
+  const snap=meter.scan(file,id),{html}=meter.view(snap,id,options,locale);
   assert.doesNotMatch(html,/undefined|NaN|Infinity|\{\{/);
   assert.match(html,/87\.50%/);
   return html;
@@ -69,8 +69,10 @@ test('scope tabs have no inset underline and cache bars keep the accent',()=>{
  }
  assert.match(full,/\.tl-fill\s*\{[^}]*background:[^}]*var\(--sky\)/);
  assert.match(preview,/#fill\s*\{[^}]*background:[^}]*var\(--tone\)/);
- assert.match(preview,/id="thread" aria-pressed="true">对话累计</);
- assert.match(preview,/id="turn" aria-pressed="false">本轮</);
+ for(const [scope,pressed] of [['thread','true'],['turn','false']]){
+  const button=preview.match(new RegExp('<button[^>]* id="'+scope+'"[^>]*>'))?.[0];
+  assert.ok(button?.includes('aria-pressed="'+pressed+'"'),scope);
+ }
 });
 test('optional metrics disappear independently in both panels',()=>{
  for(const [option,pattern] of Object.entries({ShowTime:/截至/,ShowCache:/命中|class="tl-track"|87\.50%|875/,ShowTPS:/TPS|平均输出|助手正文 .*个 Token/,ShowTiming:/耗时|首 Token|正文 TPS|调用次数/,ShowReason:/其中推理/})){
@@ -93,7 +95,12 @@ test('CLI reads sibling Card on every invocation and disabled mode emits nothing
  const thread='00000000-0000-4000-8000-000000000001';
  const dir=path.join(root,'visualizations',thread),state=path.join(root,'install-state.json');
  const env={...process.env,CODEX_HOME:root,CODEX_THREAD_ID:thread,CODEX_SESSION_ID:thread};
- const run=()=>require('node:child_process').execFileSync(process.execPath,[path.join(root,'usage.cjs')],{env,encoding:'utf8',windowsHide:true});
+ const language=path.join(root,'language.txt');
+ const run=(system='zh-CN')=>{
+  const mock='Intl.DateTimeFormat.prototype.resolvedOptions=()=>({locale:'+JSON.stringify(system)+'})';
+  return require('node:child_process').execFileSync(process.execPath,
+   ['--import=data:text/javascript,'+encodeURIComponent(mock),path.join(root,'usage.cjs')],{env,encoding:'utf8',windowsHide:true});
+ };
  try{
   const src=path.dirname(require.resolve(process.env.WIDGET_MODULE||'./usage.cjs'));
   for(const file of ['usage.cjs','panel.html','widget.html'])fs.copyFileSync(path.join(src,file),path.join(root,file));
@@ -112,6 +119,21 @@ test('CLI reads sibling Card on every invocation and disabled mode emits nothing
   assert.equal(run(),next);
   const file=fs.readdirSync(dir).find(name=>next.includes(name));
   assert.doesNotMatch(fs.readFileSync(path.join(dir,file),'utf8'),/命中/);
+  assert.match(run('ko-KR'),/glass-ko-/);
+  fs.writeFileSync(language,'auto');
+  for(const [system,expected] of [['zh-Hant','zh-TW'],['zh-HK','zh-TW'],['zh-MO','zh-TW'],['zh-TW','zh-TW'],
+    ['zh-SG','zh-CN'],['ja-JP','ja'],['ko-KR','ko'],['de-DE','en']]){
+   assert.ok(run(system).includes('glass-'+expected+'-'),system);
+  }
+  for(const code of ['zh-CN','zh-TW','en','ja','ko']){
+   fs.writeFileSync(language,'\ufeff'+code+'\r\n');
+   const reference=run(code==='ja'?'en':'ja');
+   const name=fs.readdirSync(dir).find(n=>reference.includes(n));
+   assert.ok(name.startsWith('token-usage-glass-'+code+'-'));
+   assert.ok(fs.readFileSync(path.join(dir,name),'utf8').includes('lang="'+code+'"'));
+  }
+  fs.writeFileSync(language,'"><script>alert(1)</script>');
+  assert.equal(run(),next);
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });
 
@@ -171,4 +193,37 @@ test('invalid, duplicate and unrelated events do not inflate timing',()=>{
   event(11,{type:'task_complete',turn_id:'a',thread_id:'other',time_to_first_token_ms:9000}),
   message('a','tool',5,13,200,{item:{type:'ToolCall',id:'tool',text:'x'.repeat(100000)}})];
  assert.deepEqual(details(rows),[['3.00 秒','—','30.0','1'],['3.00 秒','≈2.00 秒','30.0','1']]);
+});
+
+test('localized tabs, cache descriptions, timing hints, counts and compact cards',()=>{
+ const rows=[start(0,'a'),resp(1,'a',45,45),event(2,{type:'task_complete',turn_id:'a',duration_ms:3600000,time_to_first_token_ms:123}),
+  start(10,'b'),message('b','m',10.5,11.5,30),resp(12,'b',60,105)];
+ for(const [locale,range,all,one,rate,duration,first,output,text,estimate,empty] of [
+  ['zh-CN','用量范围','对话累计','本轮','缓存命中率','1时0分','123 ms','本机 2 次调用','正文 30 个 Token','估算','暂无可用计时'],
+  ['zh-TW','用量範圍','對話累計','本輪','快取命中率','1時0分','123 毫秒','本機 2 次呼叫','正文 30 個 Token','估算','暫無可用計時'],
+  ['en','Usage scope','Chat total','This turn','Cache hit rate','1h 0m','123 ms','Local calls: 2','text: 30 tokens','Estimated','No timing data'],
+  ['ja','集計範囲','会話の合計','今回','キャッシュヒット率','1時間0分','123 ミリ秒','呼び出し 2 回','本文 30 トークン','推定','計測データがありません'],
+  ['ko','사용량 범위','대화 누적','이번 턴','캐시 적중률','1시간 0분','123 밀리초','기기에서 2회','본문 토큰 30개','추정','사용 가능한 시간 데이터가 없습니다']
+ ]){
+  const full=fixture(rows,{},locale);
+  for(const str of ['lang="'+locale+'"','aria-label="'+range+'"','>'+all+'</button>','>'+one+'</button>',
+    'aria-label="'+rate+' 87.50%"',duration,first,output,text,estimate,'≈35.0','>30.0<','1,105',
+    new Date(date(12)).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'})]){
+   assert.ok(full.includes(str),locale+' missing '+str);
+  }
+  assert.doesNotMatch(full,/private message/);
+  const small=meter.view(snapshot,id,{Compact:true,Scope:'turn'},locale).html;
+  assert.ok(small.includes(empty));
+  assert.match(small,/-turn" aria-selected="true"/);
+  assert.doesNotMatch(small,/<dl|class="tl-time"|class="tl-track"/);
+ }
+});
+test('locale and interpolated values cannot introduce markup or paths',()=>{
+ for(const code of ['../en','constructor','__proto__','"><script>alert(1)</script>',['en'],{}]){
+  assert.deepEqual(meter.view(snapshot,id,{},code),card());
+ }
+ const bad='"><script>alert(1)</script>';
+ const {html}=meter.view({...snapshot,turn:[100,50,50,20,bad]},id,{},'en');
+ assert.doesNotMatch(html,/<script>/);
+ assert.match(html,/&lt;script&gt;/);
 });

@@ -122,10 +122,10 @@ class Usage {
     public long At,Input,Hit,Output,Reason,Total,Write;
     public string Model,Key,TurnId="";
     public bool Record;
-    public object[] Row(long? ms){return new object[]{At,Model,Input,Hit,Output,Reason,Total,Write,TurnId==""?null:TurnId,ms};}
+    public object[] Row(long? ms){return new object[]{At,Model==""?"未标注":Model,Input,Hit,Output,Reason,Total,Write,TurnId==""?null:TurnId,ms,Model==""};}
     public static Usage Parse(Obj u,long at,string m,string key){
         if(u==null)return null;
-        var x=new Usage{At=at,Model=String.IsNullOrWhiteSpace(m)?"未标注":Data.Short(m,96),Key=key,Input=u.N("input_tokens"),
+        var x=new Usage{At=at,Model=String.IsNullOrWhiteSpace(m)?"":Data.Short(m,96),Key=key,Input=u.N("input_tokens"),
             Hit=u.N("cached_input_tokens"),Output=u.N("output_tokens"),Reason=u.N("reasoning_output_tokens"),Total=u.N("total_tokens"),Write=u.N("cache_write_input_tokens")};
         if(x.Total==0)x.Total=x.Input+x.Output;
         if(x.Total<=0 || at<=0 || x.Hit<0 || x.Hit>x.Input || x.Reason<0 || x.Reason>x.Output || x.Write<0)return null;
@@ -292,7 +292,7 @@ class LogPart {
         string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             using(var w=new BinaryWriter(File.Create(tmp))){
-                w.Write(6);w.Write(Size);w.Write(Modified);w.Write(Id);w.Write(Parent);w.Write(Folder);w.Write(Agent);
+                w.Write(7);w.Write(Size);w.Write(Modified);w.Write(Id);w.Write(Parent);w.Write(Folder);w.Write(Agent);
                 w.Write(QuotaAt);w.Write(Quota);w.Write(Malformed);
                 var l=Combined();w.Write(l.Count);foreach(var x in l)x.Save(w);
                 w.Write(Stamps.Count);foreach(var s in Stamps)s.Save(w);
@@ -304,7 +304,7 @@ class LogPart {
         try{
             if(!File.Exists(path))return null;
             using(var r=new BinaryReader(File.OpenRead(path))){
-                if(r.ReadInt32()!=6 || r.ReadInt64()!=f.Length ||r.ReadInt64()!=f.LastWriteTimeUtc.Ticks)return null;
+                if(r.ReadInt32()!=7 || r.ReadInt64()!=f.Length ||r.ReadInt64()!=f.LastWriteTimeUtc.Ticks)return null;
                 var b=new LogPart{Size=f.Length,Modified=f.LastWriteTimeUtc.Ticks,Id=r.ReadString(),Parent=r.ReadString(),Folder=r.ReadString(),Agent=r.ReadString(),QuotaAt=r.ReadInt64(),Quota=r.ReadString(),Malformed=r.ReadInt32()};
                 int count=r.ReadInt32(); if(count>200000||count<0)return null;
                 for(int i=0;i<count;i++)b.Events.Add(Usage.Load(r));
@@ -425,13 +425,13 @@ class Meter {
             var rows=TimedRows(thread,timing);
             var turns=timing.Select(t=>t.Value.Row(t.Key)).ToList();
             if(rows.Count==0)continue;
-            string name;
+            string name; bool untitled=false;
             if(!names.TryGetValue(b.Id,out name)){
                 if(!names.TryGetValue(b.Parent,out name))name=b.Folder;
-                if(String.IsNullOrWhiteSpace(name))name="未命名会话";
+                if(String.IsNullOrWhiteSpace(name)){name="未命名会话";untitled=true;}
                 if(b.Agent!="")name+=" · "+b.Agent;
             }
-            groups.Add(new{id=b.Id,n=name,child=b.Parent!="",rows=rows,turns=turns});
+            groups.Add(new{id=b.Id,n=name,untitled=untitled,agent=untitled?b.Agent:"",child=b.Parent!="",rows=rows,turns=turns});
         }
         return serializer.Serialize(new{kind="data",files=Files,z=Compressed,errors=Errors,bad=Malformed,groups=groups,
             qt=latest==null?0:latest.QuotaAt,limit=latest==null||latest.Quota==""?null:serializer.DeserializeObject(latest.Quota)});

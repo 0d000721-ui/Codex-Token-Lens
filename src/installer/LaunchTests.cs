@@ -54,15 +54,33 @@ static class WindowsUI {
         Program.Main(new string[0]);
         Check(activations==3&&restores==3&&!String.IsNullOrEmpty(notice),"repeat failure");
         Check(setup.Card.ShowTiming,"timing details enabled by default");
+        string lang=Path.Combine(setup.Folder,"language.txt");
+        Check(File.ReadAllText(lang)=="auto","automatic language on first install");
+        Check(LensLanguage.Resolve("zh-Hant-HK")=="zh-TW"&&LensLanguage.Resolve("zh-CN")=="zh-CN"&&
+              LensLanguage.Resolve("ko-KR")=="ko"&&LensLanguage.Resolve("ja_JP")=="ja"&&
+              LensLanguage.Resolve("de-DE")=="en","locale matching and fallback");
+        foreach(string code in new[]{"zh-TW","en","ja","ko","zh-CN"}){
+            LensLanguage.Save(code);
+            Check(LensLanguage.Locale==code&&File.ReadAllText(lang)==code,"language persistence "+code);
+        }
+        bool invalidLanguage=false;
+        try{LensLanguage.Save("../../x");}catch(InvalidDataException){invalidLanguage=true;}
+        Check(invalidLanguage&&File.ReadAllText(lang)=="zh-CN","invalid language rejected");
+        File.Delete(lang);
+        setup.Update(false,null);
+        Check(LensLanguage.Choice=="zh-CN"&&File.ReadAllText(lang)=="zh-CN","existing install keeps Chinese");
+        LensLanguage.Save("ko");
         var options=new CardOptions{Scope="turn",Compact=true,ShowTime=false,ShowTiming=false,Accent="green",Blur=7,Radius=23};
         setup.SaveCard(options,63);
         var next=new Setup();
         next.Update(false,null);
+        Check(File.ReadAllText(lang)=="ko"&&LensLanguage.T("进入 ChatGPT")!="进入 ChatGPT","reinstall preserves language");
         Check(next.Card.Scope=="turn"&&next.Card.Compact&&!next.Card.ShowTime&&!next.Card.ShowTiming&&next.Card.Accent=="green"&&next.Card.Blur==7&&next.Card.Radius==23&&next.Percent==63,"card settings persisted without DreamSkin");
         bool invalid=false;
         try{next.SaveCard(new CardOptions{Blur=-1},80);}catch(InvalidDataException){invalid=true;}
         Check(invalid&&next.Percent==63,"invalid settings rejected");
         setup.Update(true,null);
+        Check(!File.Exists(lang),"language removed on uninstall");
         CheckConflict("manager still open after uninstall");
         Console.WriteLine("PASS repeat launch rejected for uninstalled profile, missing record/component and completed uninstall");
     }

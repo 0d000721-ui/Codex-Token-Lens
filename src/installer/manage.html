@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<title>Codex 用量</title>
+<title data-text="app"></title>
 <style>
 :root{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;color:#141413;--accent:#963f25;--muted:#57564f;--hair:#e8e6dc;--dim:#64635d;--sheet:#faf9f5;--soft:#e8e6dc;--glass:.2;--pct:84.21%;font-variant-numeric:tabular-nums}
 .app,.setting,h2,.main{font-family:Poppins,Arial,"Microsoft YaHei UI",sans-serif}
@@ -12,7 +12,7 @@
 body{margin:0;background:var(--sheet);user-select:none;font-size:14px;line-height:1.45;overflow-x:hidden}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:none;border:none;padding:0;border-radius:10px}
-button:focus-visible,input:focus-visible{outline:3px solid #6a9bcc;outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #6a9bcc;outline-offset:2px}
 button:disabled,input:disabled{opacity:.5;cursor:default}
 button:not(:disabled):active{transform:scale(.98)}
 svg{display:block;flex-shrink:0;width:18px;height:18px}
@@ -28,6 +28,13 @@ svg{display:block;flex-shrink:0;width:18px;height:18px}
 .done{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;font-size:12px;font-weight:550;letter-spacing:0;border-radius:100px;color:#344527;background:#f2f6eaf2;border:1px solid #788c5d66;backdrop-filter:blur(14px)}
 .done svg{width:14px;height:14px;stroke-width:2.3}
 .controls{gap:6px}
+.locale{position:relative;display:flex;align-items:center}
+.locale svg{position:absolute;left:9px;width:16px;height:16px;pointer-events:none}
+#language{height:32px;padding:0 6px 0 29px;font:12px "Segoe UI","Microsoft YaHei UI",sans-serif;border:0;border-radius:16px;background:#faf9f5ed;color:#141413;cursor:pointer}
+#language:hover{background:#ffffffd9}
+@media(max-width:570px){.app .done{display:none}}
+@media(max-width:460px){#language{width:34px;appearance:none;padding:0;color:transparent}#language option{color:#141413}}
+:lang(en) .scale{grid-template-columns:96px 1fr 54px}
 .controls button,.round{width:32px;height:32px;color:#141413;background:#faf9f5b8;backdrop-filter:blur(12px);border-radius:50%}
 .controls button:hover{background:#ffffffd9}
 .controls #settings{background:#faf9f5ed;box-shadow:0 1px 5px #14141324;margin-right:4px}
@@ -157,6 +164,7 @@ input.switch:checked{background:var(--accent)}
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0">
  <defs>
+ <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></symbol>
  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
  <symbol id="minimize" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
  <symbol id="gear" viewBox="0 0 24 24"><path d="m10 2-.6 2.6-2 .9-2.3-1.2-2.8 4 2 1.9v3.6l-2 1.9 2.8 4 2.3-1.2 2 .9L10 22h4l.6-2.6 2-.9 2.3 1.2 2.8-4-2-1.9v-3.6l2-1.9-2.8-4-2.3 1.2-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
@@ -189,109 +197,224 @@ input.switch:checked{background:var(--accent)}
 <div class="titlebar">
  <div class="app">
   <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path fill="#d97757" d="M11 2H21C27 2 31 6 31 12V16C31 22 27 26 21 26H14L7 30Q4 31.5 5 28L6 25C3 23.5 1 20.5 1 16V12C1 6 5 2 11 2Z"/><path fill="#141413" d="M8 16a2 2 0 0 1 4 0v4a2 2 0 0 1 -4 0Z M14 12a2 2 0 0 1 4 0v8a2 2 0 0 1 -4 0Z M20 8a2 2 0 0 1 4 0v12a2 2 0 0 1 -4 0Z"/></svg>
-  Codex 用量 <span class="done" id="badge"><i data-icon="tick"></i>已安装</span>
+  <span data-text="app"></span> <span class="done" id="badge"><i data-icon="tick"></i><span data-text="installed"></span></span>
  </div>
- <div class="controls"><button data-icon="gear" id="settings" aria-label="设置" title="设置" aria-expanded="false" aria-controls="settingsSheet"></button><button data-icon="minimize" id="min" aria-label="最小化"></button><button data-icon="close" id="exit" aria-label="关闭"></button></div>
+ <div class="controls">
+  <div class="locale" data-icon="globe">
+   <select id="language" data-label="language">
+    <option value="auto" data-text="auto"></option>
+    <option value="zh-CN" lang="zh-CN">简体中文</option>
+    <option value="zh-TW" lang="zh-TW">繁體中文</option>
+    <option value="en" lang="en">English</option>
+    <option value="ja" lang="ja">日本語</option>
+    <option value="ko" lang="ko">한국어</option>
+   </select>
+  </div>
+  <button data-icon="gear" id="settings" data-label="settings" aria-expanded="false" aria-controls="settingsSheet"></button><button data-icon="minimize" id="min" data-label="minimize"></button><button data-icon="close" id="exit" data-label="close"></button></div>
 </div>
 <div class="preview" id="preview">
- <div id="paused" hidden>对话卡已关闭</div>
+ <div id="paused" hidden data-text="paused"></div>
  <div id="sample">
  <div class="between">
-   <div class="tabs" aria-label="预览范围"><button id="thread" aria-pressed="true">对话累计</button><button id="turn" aria-pressed="false">本轮</button><span id="time">截至 14:32</span></div>
-   <div class="row example"><i data-icon="eye"></i>示例预览</div>
+   <div role="group" class="tabs" data-label="previewScope"><button id="thread" aria-pressed="true" data-text="thread"></button><button id="turn" aria-pressed="false" data-text="turn"></button><span id="time" data-text="time"></span></div>
+   <div class="row example"><i data-icon="eye"></i><span data-text="example"></span></div>
  </div>
  <div class="headline">
-  <div><span class="total" id="total"></span><span class="unit">Token</span></div>
-  <div class="metrics" id="metrics"><span id="speed">平均输出<strong id="tps"></strong> TPS</span><span id="cache">缓存命中率<strong id="rate"></strong></span></div>
+  <div><span class="total" id="total"></span><span class="unit" data-text="tokens"></span></div>
+  <div class="metrics" id="metrics"><span id="speed"><span data-text="average"></span><strong id="tps"></strong> TPS</span><span id="cache"><span data-text="cache"></span><strong id="rate"></strong></span></div>
  </div>
  <div class="rail" id="track"><div id="fill"></div></div>
- <dl id="details"><div><dt>输入</dt><dd id="in"></dd></div><div id="cached"><dt>命中</dt><dd id="hit"></dd></div><div id="uncached"><dt>未命中</dt><dd id="miss"></dd></div><div><dt>输出</dt><dd id="out"></dd></div><div id="reasoning"><dt>其中推理</dt><dd id="reason"></dd></div></dl>
- <div id="timing"><span>耗时<b id="spent"></b></span><span><span id="firstLabel">平均首 Token</span><b id="firstTime"></b></span><span id="textSpeed">正文 TPS<b id="textRate"></b></span><span>调用次数<b id="callCount"></b></span></div>
+ <dl id="details"><div><dt data-text="input"></dt><dd id="in"></dd></div><div id="cached"><dt data-text="hit"></dt><dd id="hit"></dd></div><div id="uncached"><dt data-text="miss"></dt><dd id="miss"></dd></div><div><dt data-text="output"></dt><dd id="out"></dd></div><div id="reasoning"><dt data-text="reason"></dt><dd id="reason"></dd></div></dl>
+ <div id="timing"><span><span data-text="elapsed"></span><b id="spent"></b></span><span><span id="firstLabel"></span><b id="firstTime"></b></span><span id="textSpeed"><span data-text="textSpeed"></span><b id="textRate"></b></span><span><span data-text="calls"></span><b id="callCount"></b></span></div>
  </div>
 </div>
 </div>
 <main class="sheet" id="home">
- <div class="between"><label class="row setting" for="slider"><i data-icon="layers"></i>卡片透明度</label><output for="slider" id="percent">80%</output></div>
- <input id="slider" type="range" min="0" max="95" step="1" value="80" aria-label="卡片透明度">
+ <div class="between"><label class="row setting" for="slider"><i data-icon="layers"></i><span data-text="opacity"></span></label><output for="slider" id="percent">80%</output></div>
+ <input id="slider" type="range" min="0" max="95" step="1" value="80" data-label="opacity">
  <div class="between">
-   <span id="hint" role="status">新建 Codex 对话即可查看用量，关闭此窗口后仍然有效。</span>
+   <span id="hint" role="status"></span>
    <span id="status" role="status" hidden></span>
-   <button id="restore" data-icon="refresh">恢复默认</button>
+   <button id="restore" data-icon="refresh"><span data-text="restore"></span></button>
  </div>
  <div id="notice" hidden></div>
  <div id="desktopError" role="status" hidden></div>
  <div class="bottom between">
-  <button id="manage" data-icon="sliders">管理安装</button>
-  <div class="row actions"><button class="button" id="finish" hidden>取消更改</button><button class="button" id="open" data-icon="bars">打开用量看板</button><button class="button main" id="desktop">进入 ChatGPT</button><button class="button main" id="save" hidden>应用更改</button></div>
+  <button id="manage" data-icon="sliders"><span data-text="manage"></span></button>
+  <div class="row actions"><button class="button" id="finish" hidden data-text="finish"></button><button class="button" id="open" data-icon="bars"><span data-text="open"></span></button><button class="button main" id="desktop" data-text="desktop"></button><button class="button main" id="save" hidden data-text="save"></button></div>
  </div>
 </main>
 <section id="settingsSheet" class="sheet" aria-labelledby="settingsTitle" hidden>
  <div class="between">
-  <h2 id="settingsTitle">卡片设置</h2>
-  <div class="segments" role="group" aria-label="设置分类">
-   <button id="cardTab" aria-pressed="true" aria-controls="cardOptions">对话卡</button>
-   <button id="appearanceTab" aria-pressed="false" aria-controls="appearanceOptions">外观</button>
+  <h2 id="settingsTitle" data-text="settingsTitle"></h2>
+  <div class="segments" role="group" data-label="sections">
+   <button id="cardTab" aria-pressed="true" aria-controls="cardOptions" data-text="cardTab"></button>
+   <button id="appearanceTab" aria-pressed="false" aria-controls="appearanceOptions" data-text="appearanceTab"></button>
   </div>
  </div>
  <div class="config" id="cardOptions">
   <div class="between">
-   <label class="choice"><input type="checkbox" class="switch" role="switch" id="enabled">显示对话卡</label>
-   <label class="choice"><input type="checkbox" class="switch" role="switch" id="compact">紧凑模式</label>
+   <label class="choice"><input type="checkbox" class="switch" role="switch" id="enabled"><span data-text="enabled"></span></label>
+   <label class="choice"><input type="checkbox" class="switch" role="switch" id="compact"><span data-text="compact"></span></label>
   </div>
   <div class="between">
-   <span>默认范围</span>
-   <div class="segments" role="radiogroup" aria-label="默认范围">
-    <label><input type="radio" name="scope" id="scopeThread"><span>对话累计</span></label>
-    <label><input type="radio" name="scope" id="scopeTurn"><span>本轮</span></label>
+   <span data-text="defaultScope"></span>
+   <div class="segments" role="radiogroup" data-label="defaultScope">
+    <label><input type="radio" name="scope" id="scopeThread"><span data-text="thread"></span></label>
+    <label><input type="radio" name="scope" id="scopeTurn"><span data-text="turn"></span></label>
    </div>
   </div>
-  <div class="readings" role="group" aria-label="显示内容">
-   <label class="choice"><input type="checkbox" id="showTPS">输出速度</label>
-   <label class="choice"><input type="checkbox" id="showCache">缓存命中率</label>
-   <label class="choice"><input type="checkbox" id="showReason">其中推理</label>
-   <label class="choice"><input type="checkbox" id="showTime">时间戳</label>
-   <label class="choice"><input type="checkbox" id="showTiming">计时明细</label>
+  <div class="readings" role="group" data-label="readings">
+   <label class="choice"><input type="checkbox" id="showTPS"><span data-text="speed"></span></label>
+   <label class="choice"><input type="checkbox" id="showCache"><span data-text="cache"></span></label>
+   <label class="choice"><input type="checkbox" id="showReason"><span data-text="reason"></span></label>
+   <label class="choice"><input type="checkbox" id="showTime"><span data-text="timestamp"></span></label>
+   <label class="choice"><input type="checkbox" id="showTiming"><span data-text="timing"></span></label>
   </div>
  </div>
  <div class="config" id="appearanceOptions" hidden>
   <div class="between">
-   <span>强调色</span>
-   <div class="segments" role="radiogroup" aria-label="强调色">
-    <label><input type="radio" name="accent" id="blue"><span class="swatch">蓝</span></label>
-    <label><input type="radio" name="accent" id="orange"><span class="swatch">橙</span></label>
-    <label><input type="radio" name="accent" id="green"><span class="swatch">绿</span></label>
+   <span data-text="accent"></span>
+   <div class="segments" role="radiogroup" data-label="accent">
+    <label><input type="radio" name="accent" id="blue"><span class="swatch" data-text="blue"></span></label>
+    <label><input type="radio" name="accent" id="orange"><span class="swatch" data-text="orange"></span></label>
+    <label><input type="radio" name="accent" id="green"><span class="swatch" data-text="green"></span></label>
    </div>
   </div>
-  <label class="scale"><span>透明度</span><input type="range" id="transparency" min="0" max="95"><output for="transparency" id="transparencyValue"></output></label>
-  <label class="scale"><span>模糊</span><input type="range" id="blur" min="0" max="30"><output for="blur" id="blurValue"></output></label>
-  <label class="scale"><span>圆角</span><input type="range" id="radius" min="0" max="28"><output for="radius" id="radiusValue"></output></label>
-  <div id="glassNote" hidden>透明度、模糊和圆角可保存，需安装 DreamSkin 才能生效。</div>
+  <label class="scale"><span data-text="transparency"></span><input type="range" id="transparency" min="0" max="95"><output for="transparency" id="transparencyValue"></output></label>
+  <label class="scale"><span data-text="blur"></span><input type="range" id="blur" min="0" max="30"><output for="blur" id="blurValue"></output></label>
+  <label class="scale"><span data-text="radius"></span><input type="range" id="radius" min="0" max="28"><output for="radius" id="radiusValue"></output></label>
+  <div id="glassNote" hidden data-text="glassNote"></div>
  </div>
  <div class="between bottom">
-  <button id="resetSettings" data-icon="refresh">恢复默认</button>
-  <div class="row actions"><button class="button" id="cancelSettings">取消</button><button class="button main" id="saveSettings">保存设置</button></div>
+  <button id="resetSettings" data-icon="refresh"><span data-text="restore"></span></button>
+  <div class="row actions"><button class="button" id="cancelSettings" data-text="cancel"></button><button class="button main" id="saveSettings"></button></div>
  </div>
 </section>
-<dialog id="more">
- <div class="between"><h2>管理安装</h2><button id="back" class="round" data-icon="close" aria-label="返回"></button></div>
- <p class="description">耗时包含工具执行时间。首 Token 取自已完成轮次的日志，进行中用首条助手消息的开始时间估算。正文 TPS 只统计有计时的助手文字。平均输出 TPS 还包含推理，扣除可识别的工具等待。</p>
- <div class="path"><span>安装位置</span><div id="path"></div></div>
+<dialog id="more" aria-labelledby="moreTitle">
+ <div class="between"><h2 id="moreTitle" data-text="manage"></h2><button id="back" class="round" data-icon="close" data-label="back"></button></div>
+ <p class="description" data-text="help"></p>
+ <div class="path"><span data-text="location"></span><div id="path"></div></div>
  <p class="description" id="glassInfo"></p>
- <div class="between"><button class="button danger" id="askRemove">卸载</button><button class="button" id="cancelMore">返回</button></div>
+ <div class="between"><button class="button danger" id="askRemove" data-text="remove"></button><button class="button" id="cancelMore" data-text="back"></button></div>
 </dialog>
-<dialog id="remove"><h2>卸载 Codex 用量？</h2><p class="description">对话卡、配套看板和用量卡专属样式将被移除。其他指令、历史对话和已有快照会保留。请先关闭用量看板。</p><div class="end"><button id="cancelRemove" autofocus class="button">取消</button><button id="removeNow" class="button danger">确认卸载</button></div></dialog>
-<dialog id="message"><h2 id="msgTitle"></h2><p id="feedback"></p><div class="end"><button class="button main" id="ok">知道了</button></div></dialog>
+<dialog id="remove" aria-labelledby="removeTitle"><h2 id="removeTitle" data-text="confirmTitle"></h2><p class="description" data-text="confirmBody"></p><div class="end"><button id="cancelRemove" autofocus class="button" data-text="cancel"></button><button id="removeNow" class="button danger" data-text="confirm"></button></div></dialog>
+<dialog id="message" aria-labelledby="msgTitle"><h2 id="msgTitle"></h2><p id="feedback"></p><div class="end"><button class="button main" id="ok" data-text="ok"></button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),web=window.chrome.webview,send=s=>web.postMessage(s),set=(k,t)=>$(k).textContent=t;
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#'+el.dataset.icon+'"/></svg>'));
+const locales=['zh-CN','zh-TW','en','ja','ko'];
+const messages={
+ app:["Codex 用量","Codex 用量","Codex Usage","Codex 使用量","Codex 사용량"],
+ installed:["已安装","已安裝","Installed","インストール済み","설치됨"],
+ language:["语言","語言","Language","言語","언어"],
+ auto:["跟随系统","跟隨系統","System default","システム設定","시스템 기본값"],
+ settings:["设置","設定","Settings","設定","설정"],
+ minimize:["最小化","最小化","Minimize","最小化","최소화"],
+ close:["关闭","關閉","Close","閉じる","닫기"],
+ paused:["对话卡已关闭","對話卡已關閉","Conversation card is off","会話カードはオフです","대화 카드가 꺼져 있습니다"],
+ previewScope:["预览范围","預覽範圍","Preview range","プレビュー範囲","미리 보기 범위"],
+ thread:["对话累计","對話累計","Conversation","会話全体","전체 대화"],
+ turn:["本轮","本輪","This turn","今回のターン","이번 턴"],
+ time:["截至 14:32","截至 14:32","As of 14:32","14:32 時点","14:32 기준"],
+ example:["示例预览","範例預覽","Sample preview","表示例","미리 보기 예시"],
+ tokens:["Token","Token","tokens","トークン","토큰"],
+ average:["平均输出","平均輸出","Avg. output","平均出力","평균 출력"],
+ cache:["缓存命中率","快取命中率","Cache hit rate","キャッシュヒット率","캐시 적중률"],
+ input:["输入","輸入","Input","入力","입력"],
+ hit:["命中","命中","Cached","ヒット","적중"],
+ miss:["未命中","未命中","Uncached","ミス","미적중"],
+ output:["输出","輸出","Output","出力","출력"],
+ reason:["其中推理","其中推理","Reasoning","うち推論","추론"],
+ elapsed:["耗时","耗時","Elapsed","所要時間","소요 시간"],
+ first:["首 Token","首個 Token","First token","初回トークン","첫 토큰"],
+ avgFirst:["平均首 Token","平均首個 Token","Avg. first token","初回トークン平均","평균 첫 토큰"],
+ textSpeed:["正文 TPS","內文 TPS","Text TPS","本文 TPS","본문 TPS"],
+ calls:["调用次数","呼叫次數","Calls","呼び出し回数","호출 횟수"],
+ second:[" 秒"," 秒","s","秒","초"],
+ minute:[" 分 "," 分 ","m ","分","분 "],
+ opacity:["卡片透明度","卡片透明度","Card transparency","カードの透明度","카드 투명도"],
+ restore:["恢复默认","還原預設值","Reset to defaults","初期設定に戻す","기본값 복원"],
+ manage:["管理安装","管理安裝","Manage installation","インストール管理","설치 관리"],
+ finish:["取消更改","取消變更","Discard changes","変更を破棄","변경 취소"],
+ open:["打开用量看板","開啟用量儀表板","Open dashboard","ダッシュボードを開く","대시보드 열기"],
+ desktop:["进入 ChatGPT","前往 ChatGPT","Open ChatGPT","ChatGPT を開く","ChatGPT 열기"],
+ save:["应用更改","套用變更","Apply changes","変更を適用","변경 사항 적용"],
+ settingsTitle:["卡片设置","卡片設定","Card settings","カード設定","카드 설정"],
+ sections:["设置分类","設定類別","Settings categories","設定カテゴリー","설정 분류"],
+ cardTab:["对话卡","對話卡","Conversation card","会話カード","대화 카드"],
+ appearanceTab:["外观","外觀","Appearance","外観","모양"],
+ enabled:["显示对话卡","顯示對話卡","Show conversation card","会話カードを表示","대화 카드 표시"],
+ compact:["紧凑模式","精簡模式","Compact mode","コンパクト表示","간소화 모드"],
+ defaultScope:["默认范围","預設範圍","Default range","既定の範囲","기본 범위"],
+ readings:["显示内容","顯示內容","Visible metrics","表示項目","표시 항목"],
+ speed:["输出速度","輸出速度","Output speed","出力速度","출력 속도"],
+ timestamp:["时间戳","時間戳記","Timestamp","時刻","타임스탬프"],
+ timing:["计时明细","計時明細","Timing details","時間の内訳","시간 세부 정보"],
+ accent:["强调色","強調色","Accent color","アクセントカラー","강조색"],
+ blue:["蓝","藍","Blue","青","파란색"],
+ orange:["橙","橘","Orange","オレンジ","주황색"],
+ green:["绿","綠","Green","緑","초록색"],
+ transparency:["透明度","透明度","Transparency","透明度","투명도"],
+ blur:["模糊","模糊","Blur","ぼかし","흐림"],
+ radius:["圆角","圓角","Corner radius","角の丸み","모서리 반경"],
+ glassNote:["透明度、模糊和圆角可保存，需安装 DreamSkin 才能生效。","可儲存透明度、模糊和圓角設定，需安裝 DreamSkin 才會生效。","You can save transparency, blur and corner radius. Install DreamSkin to apply them.","透明度、ぼかし、角の丸みは保存できます。反映には DreamSkin が必要です。","투명도, 흐림, 모서리 반경은 저장할 수 있습니다. 적용하려면 DreamSkin을 설치하세요."],
+ cancel:["取消","取消","Cancel","キャンセル","취소"],
+ saveSettings:["保存设置","儲存設定","Save settings","設定を保存","설정 저장"],
+ back:["返回","返回","Back","戻る","뒤로"],
+ help:["耗时包含工具执行时间。首 Token 取自已完成轮次的日志，进行中用首条助手消息的开始时间估算。正文 TPS 只统计有计时的助手文字。平均输出 TPS 还包含推理，扣除可识别的工具等待。","耗時包含工具執行時間。首個 Token 的時間取自已完成回合的記錄，進行中則以第一則助理訊息的開始時間估算。內文 TPS 只計入有計時的助理文字。平均輸出 TPS 包含推理，並扣除可識別的工具等待時間。","Elapsed time includes tool runs. Time to first token comes from logs for completed turns. For a turn in progress, it’s estimated from the start of the first assistant message. Text TPS counts only timed assistant text. Average output TPS includes reasoning and excludes known tool wait time.","所要時間にはツールの実行時間も含まれます。初回トークンまでの時間は、完了したターンではログから取得し、進行中は最初のアシスタントメッセージの開始時刻から推定します。本文 TPS は計測できたアシスタントの文章のみが対象です。平均出力 TPS は推論を含み、判別できるツールの待ち時間を除きます。","소요 시간에는 도구 실행 시간이 포함됩니다. 첫 토큰까지 걸린 시간은 완료된 턴의 로그에서 가져오며, 진행 중인 턴은 첫 어시스턴트 메시지의 시작 시각으로 추정합니다. 본문 TPS는 시간이 기록된 어시스턴트 텍스트만 집계합니다. 평균 출력 TPS는 추론을 포함하고 확인 가능한 도구 대기 시간은 제외합니다."],
+ location:["安装位置","安裝位置","Installation folder","インストール先","설치 위치"],
+ remove:["卸载","解除安裝","Uninstall","アンインストール","제거"],
+ confirmTitle:["卸载 Codex 用量？","解除安裝 Codex 用量？","Uninstall Codex Usage?","Codex 使用量をアンインストールしますか？","Codex 사용량을 제거할까요?"],
+ confirmBody:["对话卡、配套看板和用量卡专属样式将被移除。其他指令、历史对话和已有快照会保留。请先关闭用量看板。","將移除對話卡、配套儀表板和用量卡專屬樣式。其他指令、歷史對話和現有快照會保留。請先關閉用量儀表板。","Close the usage dashboard first. Uninstalling removes the conversation card, dashboard and card styles. Other instructions, past conversations and existing snapshots are kept.","先にダッシュボードを閉じてください。会話カード、ダッシュボード、カード専用のスタイルを削除します。その他の指示、過去の会話、既存のスナップショットは残ります。","먼저 사용량 대시보드를 닫으세요. 대화 카드, 대시보드, 카드 전용 스타일이 삭제됩니다. 다른 지침, 이전 대화, 기존 스냅샷은 유지됩니다."],
+ confirm:["确认卸载","確認解除安裝","Uninstall","アンインストール","제거 확인"],
+ ok:["知道了","知道了","OK","OK","확인"],
+ applying:["正在应用…","正在套用…","Applying…","適用中…","적용 중…"],
+ dirty:["预览已更新，点击「应用更改」保存。","預覽已更新，按一下「套用變更」即可儲存。","Preview updated. Select “Apply changes” to save.","プレビューを更新しました。「変更を適用」で保存できます。","미리 보기가 업데이트되었습니다. ‘변경 사항 적용’을 눌러 저장하세요."],
+ saving:["正在保存…","正在儲存…","Saving…","保存中…","저장 중…"],
+ removing:["正在卸载…","正在解除安裝…","Uninstalling…","アンインストール中…","제거 중…"],
+ glass:["已检测到 DreamSkin。透明度只影响对话用量卡。","已偵測到 DreamSkin。透明度只會影響對話用量卡。","DreamSkin detected. Transparency only affects the conversation card.","DreamSkin を検出しました。透明度は会話カードのみに適用されます。","DreamSkin이 감지되었습니다. 투명도는 대화 카드에만 적용됩니다."],
+ noGlass:["当前未检测到 DreamSkin。安装主题后再运行此程序即可启用玻璃样式。","未偵測到 DreamSkin。安裝主題後重新執行此程式，即可啟用玻璃效果。","DreamSkin was not detected. Install the theme and run this program again to enable the glass effect.","DreamSkin が見つかりません。ガラス効果を使うにはテーマをインストールして、このプログラムを再起動してください。","DreamSkin을 찾지 못했습니다. 유리 효과를 사용하려면 테마를 설치한 후 이 프로그램을 다시 실행하세요."],
+ hint:["新建 Codex 对话即可查看用量，关闭此窗口后仍然有效。","建立新的 Codex 對話即可查看用量，關閉此視窗後仍然有效。","Start a new Codex conversation to see usage. You can close this window.","新しい Codex の会話で使用量を確認できます。このウィンドウは閉じても構いません。","새 Codex 대화에서 사용량을 확인하세요. 이 창은 닫아도 됩니다."],
+ previewOnly:["当前仅预览外观。安装 DreamSkin 后可应用透明度。","目前僅預覽外觀。安裝 DreamSkin 後即可套用透明度。","Preview only. Install DreamSkin to apply transparency.","現在はプレビューのみです。透明度の適用には DreamSkin が必要です。","미리 보기만 가능합니다. 투명도를 적용하려면 DreamSkin을 설치하세요."],
+ disabled:["对话卡已关闭，可在设置中重新开启。","對話卡已關閉，可在設定中重新開啟。","The conversation card is off. You can turn it on in Settings.","会話カードはオフです。設定でオンにできます。","대화 카드가 꺼져 있습니다. 설정에서 다시 켤 수 있습니다."],
+ savedOff:["已保存。对话卡已关闭。","已儲存。對話卡已關閉。","Saved. The conversation card is off.","保存しました。会話カードはオフです。","저장되었습니다. 대화 카드가 꺼져 있습니다."],
+ savedPreview:["已保存。玻璃样式需安装 DreamSkin 才能生效。","已儲存。玻璃效果需安裝 DreamSkin 才會生效。","Saved. Install DreamSkin to apply the glass effect.","保存しました。ガラス効果の適用には DreamSkin が必要です。","저장되었습니다. 유리 효과를 적용하려면 DreamSkin을 설치하세요."],
+ savedCard:["已保存。新卡片将使用这组设置。","已儲存。新卡片將使用這組設定。","Saved. New cards will use these settings.","保存しました。新しいカードにこの設定が適用されます。","저장되었습니다. 새 카드에 이 설정이 적용됩니다."],
+ savedPercent:["已保存。新卡片将使用 {value}% 透明度。","已儲存。新卡片的透明度將為 {value}%。","Saved. New cards will have {value}% transparency.","保存しました。新しいカードの透明度は {value}% です。","저장되었습니다. 새 카드의 투명도는 {value}%입니다."],
+ error:["操作未完成","操作未完成","Couldn’t complete the action","操作を完了できませんでした","작업을 완료할 수 없습니다"],
+ removed:["已卸载","已解除安裝","Uninstalled","アンインストールしました","제거 완료"]
+};
+let column=0,hint='hint';
+const t=key=>messages[key][column];
+function renderStatus(){
+ set('status',t(busy?'applying':'dirty'));
+ set('saveSettings',t(busy?'saving':'saveSettings'));
+ set('glassInfo',t(glass?'glass':'noGlass'));
+ set('hint',t(hint).replace('{value}',saved));
+}
+function localize(language,locale){
+ column=Math.max(0,locales.indexOf(locale));
+ document.documentElement.lang=locales[column];
+ $('language').value=locales.includes(language)?language:'auto';
+ for(const el of document.querySelectorAll('[data-text]'))el.textContent=t(el.dataset.text);
+ for(const el of document.querySelectorAll('[data-label]')){
+  const label=t(el.dataset.label);
+  el.setAttribute('aria-label',label);
+  if(el.matches('button,select'))el.title=label;
+ }
+ scope($('turn').getAttribute('aria-pressed')==='true');
+ renderStatus();
+}
+$('language').onchange=e=>send('language/'+e.target.value);
 const fmt=new Intl.NumberFormat('en-US').format;
 function scope(turn){
- const [i,h,o,r,t]=turn?[54816,51328,1324,246,'51.3']:[1238400,1195200,21840,4638,'46.8'];
+ const [i,h,o,r,speed]=turn?[54816,51328,1324,246,'51.3']:[1238400,1195200,21840,4638,'46.8'];
  const rate=(100*h/i).toFixed(2)+'%';
  for(const [key,n] of Object.entries({in:i,hit:h,miss:i-h,out:o,reason:r,total:i+o}))set(key,fmt(n));
- set('rate',rate);set('tps','≈'+t);$('fill').style.width=rate;
- set('spent',turn?'42.8 秒':'12 分 26 秒');set('firstLabel',turn?'首 Token':'平均首 Token');
- set('firstTime',turn?'≈2.31 秒':'2.76 秒');set('textRate',turn?'58.7':'54.2');set('callCount',turn?'5':'83');
+ set('rate',rate);set('tps','≈'+speed);$('fill').style.width=rate;
+ set('spent',(turn?'42.8':'12'+t('minute')+'26')+t('second'));set('firstLabel',t(turn?'first':'avgFirst'));
+ set('firstTime',(turn?'≈2.31':'2.76')+t('second'));set('textRate',turn?'58.7':'54.2');set('callCount',turn?'5':'83');
  $('thread').setAttribute('aria-pressed',String(!turn));$('turn').setAttribute('aria-pressed',String(turn));
 }
 $('turn').onclick=()=>scope(true);$('thread').onclick=()=>scope(false);
@@ -372,17 +495,17 @@ function adjust(){
  $('save').hidden=$('finish').hidden=!dirty;$('open').hidden=$('desktop').hidden=dirty;
  $('restore').disabled=busy||value===80;
  $('hint').hidden=dirty;$('status').hidden=!dirty;
- set('status',busy?'正在应用…':'预览已更新，点击「应用更改」保存。');
+ renderStatus();
 }
 function lock(state){
  busy=state;
- for(let id of ['save','open','desktop','finish','manage','slider','exit','restore','removeNow','settings'])$(id).disabled=state;
+ for(let id of ['language','save','open','desktop','finish','manage','slider','exit','restore','removeNow','settings'])$(id).disabled=state;
  for(const el of document.querySelectorAll('#settingsSheet button,#settingsSheet input'))el.disabled=state;
- set('saveSettings',state?'正在保存…':'保存设置');
- if($('settingsSheet').hidden)adjust();else updateSettings();
+ if($('settingsSheet').hidden)adjust();else{renderStatus();updateSettings()}
 }
 function notice(msg){$('notice').hidden=!msg;set('notice',msg||'')}
-function feedback(title,msg){set('msgTitle',title);set('feedback',msg);$('message').showModal()}
+function desktopError(msg){$('desktopError').hidden=!msg;set('desktopError',msg||'')}
+function feedback(title,msg){$('msgTitle').dataset.text=title;set('msgTitle',t(title));set('feedback',msg);$('message').showModal()}
 $('slider').oninput=adjust;
 $('restore').onclick=()=>{$('slider').value=80;adjust()};
 $('save').onclick=()=>{lock(true);send('save/'+$('slider').value)};
@@ -392,14 +515,14 @@ $('manage').onclick=()=>$('more').showModal();
 $('cancelMore').onclick=$('back').onclick=()=>$('more').close();
 $('askRemove').onclick=()=>{$('more').close();$('remove').showModal()};
 $('cancelRemove').onclick=()=>$('remove').close();
-$('removeNow').onclick=()=>{$('remove').close();lock(true);notice('正在卸载…');send('uninstall')};
+$('removeNow').onclick=()=>{$('remove').close();lock(true);notice(t('removing'));send('uninstall')};
 $('ok').onclick=()=>$('message').close();
 $('message').onclose=()=>{if(removed)send('close')};
 $('min').onclick=()=>send('min');$('exit').onclick=()=>send('close');
 $('finish').onclick=()=>{if(Number($('slider').value)!==saved&&glass){$('slider').value=saved;adjust()}else send('close')};
-$('art').onmousedown=e=>{if(e.button===0&&!e.target.closest('button,.preview'))send('drag')};
+$('art').onmousedown=e=>{if(e.button===0&&!e.target.closest('button,.locale,.preview'))send('drag')};
 document.addEventListener('keydown',e=>{
- if(busy||removed||document.querySelector('dialog[open]'))return;
+ if(e.target===$('language')||busy||removed||document.querySelector('dialog[open]'))return;
  if(!$('settingsSheet').hidden){
   if(e.key==='Escape'&&!e.repeat)$('cancelSettings').click();
   if(e.key==='Enter'&&!e.target.closest('button')&&!e.isComposing&&!e.repeat)$('saveSettings').click();
@@ -413,6 +536,12 @@ document.addEventListener('keydown',e=>{
 });
 web.addEventListener('message',async e=>{
  const d=e.data;
+ if(d.kind==='language'){
+  localize(d.language,d.locale);
+  if('notice' in d)notice(d.notice);
+  if('desktopError' in d)desktopError(d.desktopError);
+  return
+ }
  if(d.kind==='settings'){showSettings();return}
  if(d.kind==='state'||d.kind==='saved'){
   saved=d.percent;card=d.card||card;$('slider').value=saved;
@@ -421,13 +550,11 @@ web.addEventListener('message',async e=>{
   scope(card.Scope==='turn');notice(d.notice);
  }
  if(d.kind==='state'||d.kind==='desktop'){
-  $('desktopError').hidden=!d.desktopError;set('desktopError',d.desktopError||'');
+  desktopError(d.desktopError);
  }
  if(d.kind==='state'){
   set('path',d.path);
-  set('glassInfo',glass?'已检测到 DreamSkin。透明度只影响对话用量卡。':'当前未检测到 DreamSkin。安装主题后再运行此程序即可启用玻璃样式。');
-  if(!glass){set('hint','当前仅预览外观。安装 DreamSkin 后可应用透明度。');set('badge','已安装')}
-  if(!card.Enabled)set('hint','对话卡已关闭，可在设置中重新开启。');
+  hint=!card.Enabled?'disabled':glass?'hint':'previewOnly';
   adjust();
   if(d.art){$('photo').src=d.art;try{await $('photo').decode();$('photo').hidden=false}catch{}}
   requestAnimationFrame(()=>send('painted'));return
@@ -437,11 +564,12 @@ web.addEventListener('message',async e=>{
   if(settingsOpen)hideSettings();
   lock(false);
   if(settingsOpen)$('settings').focus();
-  set('hint',!card.Enabled?'已保存。对话卡已关闭。':!glass?'已保存。玻璃样式需安装 DreamSkin 才能生效。':
-   settingsOpen?'已保存。新卡片将使用这组设置。':'已保存。新卡片将使用 '+saved+'% 透明度。');
+  hint=!card.Enabled?'savedOff':!glass?'savedPreview':settingsOpen?'savedCard':'savedPercent';
+  renderStatus();
  }
- if(d.kind==='error'){lock(false);notice('');feedback('操作未完成',d.message)}
- if(d.kind==='removed'){removed=true;lock(false);notice('');feedback('已卸载',d.message)}
+ if(d.kind==='error'){lock(false);notice('');feedback('error',d.message)}
+ if(d.kind==='removed'){removed=true;lock(false);notice('');feedback('removed',d.message)}
 });
+localize('auto','zh-CN');
 send('ready');
 </script></body></html>

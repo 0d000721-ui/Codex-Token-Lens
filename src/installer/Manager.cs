@@ -13,13 +13,13 @@ using Microsoft.Web.WebView2.Core;
 
 namespace TokenLensSetup {
 static class WindowsUI {
-    public const string Title="Codex 用量 · 安装与管理";
+    public static string Title{get{return LensLanguage.T("Codex 用量 · 安装与管理");}}
     public static bool ConfirmRemoval(){
-        return MessageBox.Show("移除对话用量卡和配套看板？历史对话和快照将保留。","Codex 用量",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
+        return MessageBox.Show(LensLanguage.T("移除对话用量卡和配套看板？历史对话和快照将保留。"),LensLanguage.T("Codex 用量"),MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
     }
     public static void Notify(string message,bool error=false){
-        if(error)MessageBox.Show(message,"Codex 用量 · 操作未完成",MessageBoxButtons.OK,MessageBoxIcon.Error);
-        else MessageBox.Show(message,"Codex 用量");
+        if(error)MessageBox.Show(message,LensLanguage.T("Codex 用量 · 操作未完成"),MessageBoxButtons.OK,MessageBoxIcon.Error);
+        else MessageBox.Show(message,LensLanguage.T("Codex 用量"));
     }
     [ComImport,Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
     class ActivationManager {}
@@ -29,7 +29,6 @@ static class WindowsUI {
             [MarshalAs(UnmanagedType.LPWStr)] string arguments,uint options,out uint processId);
     }
     [DllImport("ole32.dll")]static extern int CoAllowSetForegroundWindow([MarshalAs(UnmanagedType.IUnknown)] object manager,IntPtr reserved);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr hwnd,int command);
     [DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int RegisterWindowMessage(string name);
@@ -48,9 +47,9 @@ static class WindowsUI {
     public static void RestoreSettings(){Restore(SettingsMessage,null);}
     public static void Restore(string notice){Restore(ManageMessage,notice);}
     static void Restore(int message,string notice){
-        IntPtr hwnd=FindWindow(null,Title);
+        IntPtr hwnd=LensLanguage.FindManager();
         if(hwnd==IntPtr.Zero||message==0||!PostMessage(hwnd,message,IntPtr.Zero,IntPtr.Zero))
-            throw new InvalidOperationException("管理窗口尚未就绪，请稍后重试。");
+            throw new InvalidOperationException(LensLanguage.T("管理窗口尚未就绪，请稍后重试。"));
         ShowWindow(hwnd,9);
         SetForegroundWindow(hwnd);
         if(notice!=null)Notify(notice);
@@ -76,7 +75,7 @@ static class WindowsUI {
         }catch(Exception e){Fallback(e);}
     }
     public static void Fallback(Exception e){
-        MessageBox.Show("用量卡已安装。管理窗口无法加载，请检查 Edge WebView2 运行时。\n\n"+e.GetBaseException().Message,"Codex 用量",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        MessageBox.Show(LensLanguage.T("用量卡已安装。管理窗口无法加载，请检查 Edge WebView2 运行时。\n\n")+e.GetBaseException().Message,LensLanguage.T("Codex 用量"),MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void Run(Setup setup,string dir){
@@ -100,6 +99,7 @@ sealed class Manager:Form {
     bool busy,removed,exiting,started,ready,settingsPending;
     public Manager(Setup app){
         setup=app;
+        LensLanguage.RegisterManager(this);
         settingsPending=app.OpenSettings;
         Text=WindowsUI.Title;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -113,14 +113,15 @@ sealed class Manager:Form {
             ClientSize=new Size(Math.Min((int)(676*scale),work.Width-12),Math.Min((int)(602*scale),work.Height-12));
         }
         Controls.Add(browser);browser.Dock=DockStyle.Fill;
-        menu.Items.Add("卡片设置",null,(s,e)=>Present(true));
-        menu.Items.Add("显示管理窗口",null,(s,e)=>Present(false));
+        menu.Items.Add(LensLanguage.T("卡片设置"),null,(s,e)=>Present(true)).Tag="卡片设置";
+        menu.Items.Add(LensLanguage.T("显示管理窗口"),null,(s,e)=>Present(false)).Tag="显示管理窗口";
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("打开用量看板",null,(s,e)=>HandleAction("open",true));
-        menu.Items.Add("进入 ChatGPT",null,(s,e)=>HandleAction("desktop",true));
+        menu.Items.Add(LensLanguage.T("打开用量看板"),null,(s,e)=>HandleAction("open",true)).Tag="打开用量看板";
+        menu.Items.Add(LensLanguage.T("进入 ChatGPT"),null,(s,e)=>HandleAction("desktop",true)).Tag="进入 ChatGPT";
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出托盘",null,(s,e)=>{if(!busy){exiting=true;Close();}});
-        tray.Text="Codex 用量";
+        menu.Items.Add(LensLanguage.T("退出托盘"),null,(s,e)=>{if(!busy){exiting=true;Close();}}).Tag="退出托盘";
+        tray.Text=LensLanguage.T("Codex 用量");
+        LensLanguage.Watch(this,ApplyLanguage);
         tray.Icon=Icon;
         tray.ContextMenuStrip=menu;
         tray.DoubleClick+=(s,e)=>Present(false);
@@ -197,13 +198,22 @@ sealed class Manager:Form {
             web.NavigateToString(Encoding.UTF8.GetString(Setup.Resource("manage.html")));
             await Task.Delay(6500);
             if(!IsDisposed&&Opacity==0){
-                if(!ready)throw new Exception("页面加载超时");
+                if(!ready)throw new Exception(LensLanguage.T("页面加载超时"));
                 Opacity=1; // A hidden WebView may suspend requestAnimationFrame.
             }
         }catch(Exception e){if(!IsDisposed){exiting=true;WindowsUI.Fallback(e);Close();}}
     }
     void Send(object payload){
         if(!IsDisposed)browser.CoreWebView2.PostWebMessageAsJson(json.Serialize(payload));
+    }
+    void ApplyLanguage(){
+        if(removed||exiting||IsDisposed)return;
+        Text=WindowsUI.Title;
+        tray.Text=LensLanguage.T("Codex 用量");
+        foreach(ToolStripItem item in menu.Items)
+            if(item.Tag is string)item.Text=LensLanguage.T((string)item.Tag);
+        if(ready)Send(new {kind="language",language=LensLanguage.Choice,locale=LensLanguage.Locale,
+            notice=setup.Notice,desktopError=setup.DesktopActivated==false?Setup.DesktopFailure:null});
     }
     async void HandleAction(string action,bool fromTray=false){
         if(busy||IsDisposed||exiting)return;
@@ -214,9 +224,16 @@ sealed class Manager:Form {
             if(removed)return;
             if(action=="ready"){
                 var photo=setup.Preview();
+                ready=true;
+                ApplyLanguage();
                 Send(new {kind="state",card=setup.Card,percent=setup.Percent,glass=setup.Glass,path=setup.Folder,art=photo,notice=setup.Notice,
                     desktopError=setup.DesktopActivated==false?Setup.DesktopFailure:null});
-                ready=true;
+                return;
+            }
+            if(action.StartsWith("language/",StringComparison.Ordinal)){
+                try{LensLanguage.Save(action.Substring(9));}
+                catch(Exception){throw new IOException(LensLanguage.T("语言设置未保存，请重试。"));}
+                finally{ApplyLanguage();}
                 return;
             }
             if(action=="painted"){
@@ -241,7 +258,7 @@ sealed class Manager:Form {
             if(action.StartsWith("card/")){
                 var request=json.Deserialize<CardRequest>(action.Substring(5));
                 if(request==null||request.card==null||!request.percent.HasValue||request.percent<0||request.percent>95)
-                    throw new ArgumentException("卡片设置无效，请检查透明度和显示选项。");
+                    throw new ArgumentException(LensLanguage.T("卡片设置无效，请检查透明度和显示选项。"));
                 busy=true;
                 await Task.Run(()=>setup.SaveCard(request.card,request.percent.Value));
             }else if(action.StartsWith("save/")&&Int32.TryParse(action.Substring(5),out n)&&n>=0&&n<=95&&setup.Glass){
