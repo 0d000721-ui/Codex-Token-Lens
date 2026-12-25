@@ -9,7 +9,7 @@
       --sky:{{accent}};
       --aqua:color-mix(in oklab,var(--sky) 53%,var(--viz-series-6));
       --ink:color-mix(in oklab,var(--foreground) 91%,var(--sky));
-      --sub:color-mix(in oklab,var(--ink) 94%,var(--background));
+      --sub:color-mix(in oklab,var(--foreground) 96%,var(--background));
       --muted-foreground:var(--ink);
       position:relative;container-type:inline-size;
       margin:0;padding:0;color:var(--ink);background:transparent;
@@ -23,6 +23,12 @@
     }
     #tl-{{uid}} .tl-head{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding-right:76px;position:relative}
     #tl-{{uid}} .nav-pills{display:flex;flex-wrap:wrap;max-width:100%}
+    #tl-{{uid}} .nav-link{box-shadow:none;color:var(--sub);font-weight:500}
+    #tl-{{uid}} .nav-link[aria-selected="true"]{
+      background:light-dark(rgb(28 30 34 / 19%),rgb(192 196 202 / 19%));
+      color:var(--foreground);font-weight:700;
+    }
+    #tl-{{uid}} .nav-link:focus-visible{outline:2px solid currentColor;outline-offset:1px}
     #tl-{{uid}} .tl-time{color:var(--sub);white-space:nowrap;font-size:.8em}
     #tl-{{uid}} .tl-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-top:4px;position:relative}
     #tl-{{uid}} .tl-total{font-size:clamp(1.38em,4cqi,1.72em);letter-spacing:-.032em;font-weight:600;line-height:1.12}
@@ -32,32 +38,36 @@
     #tl-{{uid}} .tl-value{font-size:1.19em;letter-spacing:-.02em;font-weight:600}
     #tl-{{uid}} .tl-track{height:4px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--ink) 14%,transparent);margin:7px 0 8px}
     #tl-{{uid}} .tl-fill{background:linear-gradient(90deg,color-mix(in oklab,var(--sky) 85%,var(--viz-series-5)),var(--sky) 44%,var(--aqua));height:100%;border-radius:inherit}
-    #tl-{{uid}} .tl-stats{display:grid;grid-template-columns:repeat({{columns}},minmax(0,1fr));gap:10px 5px;margin:0}
+    #tl-{{uid}} .tl-stats{display:grid;grid-template-columns:repeat({{columns}},minmax(0,1fr));gap:7px 5px;margin:0}
+    #tl-{{uid}} .tl-row+.tl-stats{margin-top:7px}
     #tl-{{uid}} .tl-stats>div{min-width:0}
     #tl-{{uid}} .tl-stats dt{white-space:normal;overflow-wrap:anywhere}
     #tl-{{uid}} .tl-stats dt,#tl-{{uid}} .tl-stats dd{padding:0;margin:0;line-height:1.4}
-    #tl-{{uid}} .tl-stats dd{margin-top:2px;font-size:clamp(.88em,2.2cqi,1em);font-weight:500;letter-spacing:-.013em;overflow-wrap:anywhere}
+    #tl-{{uid}} .tl-stats dd{margin-top:2px;font-size:clamp(.88em,2.2cqi,1em);font-weight:600;letter-spacing:-.013em;overflow-wrap:anywhere}
     @container (max-width:560px){
       #tl-{{uid}} .tl-rates{flex-basis:100%}
       #tl-{{uid}} .tl-stats{grid-template-columns:repeat(min(3,{{columns}}),minmax(0,1fr))}
     }
+    #tl-{{uid}} .tl-timing{
+      grid-template-columns:repeat({{timingColumns}},minmax(0,1fr));gap:4px 5px;
+      margin:7px -5px -4px;padding:5px;border-radius:7px;
+      background:color-mix(in srgb,var(--foreground) 6%,transparent);
+    }
+    #tl-{{uid}} .tl-timing dd{margin-top:0}
     @container (max-width:420px){
       #tl-{{uid}} .tl-head{gap:3px}
-      #tl-{{uid}} .nav-pills{display:flex;flex-wrap:wrap;max-width:100%}
-    #tl-{{uid}} .tl-time{flex-basis:100%}
+      #tl-{{uid}} .tl-time{flex-basis:100%}
       #tl-{{uid}} .tl-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
       #tl-{{uid}} .tl-stats:not(.tl-timing)>div:first-child{grid-column:1/-1;display:flex;gap:10px;align-items:baseline}
       #tl-{{uid}} .tl-row{margin-top:6px;gap:3px 9px}
     }
-    #tl-{{uid}} .tl-timing{grid-template-columns:repeat({{timingColumns}},minmax(0,1fr));gap:4px 5px;margin-top:7px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
-    #tl-{{uid}} .tl-timing dd{margin-top:0}
-    @container (max-width:420px){
-      #tl-{{uid}} .tl-timing{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #tl-{{uid}} .tl-compact{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+    @container (width > 560px){
+      #tl-{{uid}} .tl-compact{padding-right:76px}
+      #tl-{{uid}} .tl-compact .tl-head{padding:0}
     }
-    #tl-{{uid}} .tl-compact{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding-right:76px}
-    #tl-{{uid}} .tl-compact .tl-head{padding:0}
     #tl-{{uid}} .tl-compact .tl-row{margin:0;justify-content:flex-start}
-    #tl-{{uid}} .tl-compact .tl-rates{flex-basis:auto;gap:4px 12px}
+    #tl-{{uid}} .tl-compact .tl-rates{flex-basis:auto;gap:4px 12px;justify-content:flex-start}
     #tl-{{uid}} .tl-compact .tl-total{font-size:1.19em}
     #tl-{{uid}} .tl-compact section{min-width:0;overflow-wrap:anywhere}
     #tl-{{uid}} .tl-compact .tl-reading{white-space:normal;flex-wrap:wrap}
@@ -65,7 +75,10 @@
       #tl-{{uid}} .tl-glass{background:var(--background);backdrop-filter:none;-webkit-backdrop-filter:none}
       #tl-{{uid}}{--ink:var(--foreground);--sub:var(--foreground)}
     }
-    @media(forced-colors:active){#tl-{{uid}} .tl-fill{background:Highlight;forced-color-adjust:none}}
+    @media(forced-colors:active){
+      #tl-{{uid}} .tl-fill{background:Highlight;forced-color-adjust:none}
+      #tl-{{uid}} .nav-link[aria-selected="true"]{border-color:ButtonText}
+    }
   </style>
   <div class="tl-glass {{layout}}">
     <div class="tl-head">

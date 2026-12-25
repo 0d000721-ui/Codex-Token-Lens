@@ -70,17 +70,17 @@ try {
     $env:CODEX_HOME = Join-Path $root 'profile'
     $env:TOKENLENS_TEST_DREAMSKIN = Join-Path $root 'skin'
     $routing = Join-Path $root 'LaunchTests.exe'
-    $options = @('/nologo','/platform:x64','/codepage:65001','/main:TokenLensSetup.WindowsUI',
-        '/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll',"/out:$routing",
+    $options = @('/nologo','/platform:x64','/codepage:65001',
+        '/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll',
         "$PSScriptRoot\Setup.cs","$PSScriptRoot\LaunchTests.cs","$PSScriptRoot\..\LensLanguage.cs","$PSScriptRoot\..\NativeText.cs","/res:$SetupExe,payload.Codex用量.exe")
     foreach ($name in 'widget.html','panel.html','usage.cjs','instructions.md','host.css') {
         $options += "/res:$PSScriptRoot\..\widget\$name,payload.$name"
     }
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @options
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" '/main:TokenLensSetup.WindowsUI' "/out:$routing" @options
     Assert-SetupResult ($LASTEXITCODE -eq 0) 'routing test compilation'
     & $routing
     Assert-SetupResult ($LASTEXITCODE -eq 0) 'routing test'
-    foreach ($case in 'fresh','existing','override','malformed') {
+    foreach ($case in 'fresh','existing','override','malformed','copy','rename','reinstall','invalid','encoding') {
         $area = Join-Path $root "$case 测试"
         $codexDir = Join-Path $area '.codex'
         $skinDir = Join-Path $area 'CodexDreamSkin'
@@ -88,6 +88,9 @@ try {
         $env:TOKENLENS_TEST_DREAMSKIN = $skinDir
         $toolDir = Join-Path $codexDir 'tools\codex-token-widget'
         $agents = Join-Path $codexDir 'AGENTS.md'
+        $override = Join-Path $codexDir 'AGENTS.override.md'
+        $record = Join-Path $toolDir 'install-state.json'
+        $language = Join-Path $toolDir 'language.txt'
         $css = Join-Path $skinDir 'engine\assets\dream-skin.css'
         $otherRule = '<!-- pstack:auto:start -->' + [Environment]::NewLine + '保留既有项目指令' + [Environment]::NewLine + '<!-- pstack:auto:end -->'
         $otherStyle = '/* 用户样式 */ .custom {opacity:.81}'
@@ -99,6 +102,59 @@ try {
             Assert-SetupResult ([IO.File]::ReadAllText($agents) -ceq $broken) 'overwrote malformed directives'
             Assert-SetupResult (-not [IO.File]::Exists((Join-Path $toolDir 'usage.cjs'))) 'partial installation after malformed marker'
             Write-Output 'PASS malformed marker rejected without partial install'
+            continue
+        }
+        if ($case -in 'copy','rename','reinstall','invalid','encoding') {
+            [IO.File]::WriteAllText($agents,$otherRule,[Text.UTF8Encoding]::new($true))
+            $before = (Get-FileHash -LiteralPath $agents).Hash
+            Invoke-FixtureSetup '--install'
+            if ($case -eq 'invalid') {
+                $good = [IO.File]::ReadAllText($record)
+                $partial = $good | ConvertFrom-Json
+                $partial.Files.PSObject.Properties.Remove('usage.cjs')
+                foreach ($bad in '{}',($partial | ConvertTo-Json -Depth 6)) {
+                    [IO.File]::WriteAllText($record,$bad,$utf8)
+                    Invoke-FixtureSetup '--uninstall' -ExpectFailure
+                    Invoke-FixtureSetup '--install' -ExpectFailure
+                    Assert-SetupResult ([IO.File]::ReadAllText($record) -ceq $bad) 'overwrote invalid record'
+                }
+                [IO.File]::WriteAllText($record,$good,$utf8)
+                [IO.File]::WriteAllText($override,'<!-- codex-token-widget:end -->',$utf8)
+                Invoke-FixtureSetup '--uninstall' -ExpectFailure
+                $example = '保留示例 <!-- codex-token-widget:start --> 内文 <!-- codex-token-widget:end -->'
+                [IO.File]::WriteAllText($override,$example,$utf8)
+                Invoke-FixtureSetup '--uninstall' -ExpectFailure
+                Assert-SetupResult ([IO.File]::ReadAllText($override) -ceq $example) 'inline marker example changed'
+                Assert-SetupFlags $agents '<!-- codex-token-widget:start -->' '<!-- codex-token-widget:end -->' 1
+                Assert-SetupResult ([IO.File]::Exists((Join-Path $toolDir 'usage.cjs')) -and [IO.File]::Exists($language)) 'partial removal'
+                [IO.File]::Delete($override)
+            } elseif ($case -eq 'encoding') {
+                [IO.File]::WriteAllText($record,[IO.File]::ReadAllText($record),[Text.UTF8Encoding]::new($true))
+                Invoke-FixtureSetup '--install'
+                [IO.File]::WriteAllText($record,[IO.File]::ReadAllText($record),[Text.UTF8Encoding]::new($true))
+                [IO.File]::WriteAllText($language,'ja',[Text.Encoding]::Unicode)
+                Invoke-FixtureSetup '--uninstall'
+                Assert-SetupResult (![IO.File]::Exists($language)) 'supported UTF-16 language left behind'
+                Invoke-FixtureSetup '--install'
+                [IO.File]::WriteAllBytes($language,[byte[]]@(255,254,255))
+                $unknown = (Get-FileHash -LiteralPath $language).Hash
+            } elseif ($case -eq 'rename') {
+                Move-Item -LiteralPath $agents -Destination $override
+            } else {
+                Copy-Item -LiteralPath $agents -Destination $override
+                if ($case -eq 'reinstall') {
+                    Invoke-FixtureSetup '--install'
+                    Assert-SetupFlags $agents '<!-- codex-token-widget:start -->' '<!-- codex-token-widget:end -->' 0
+                    Assert-SetupFlags $override '<!-- codex-token-widget:start -->' '<!-- codex-token-widget:end -->' 1
+                    Move-Item -LiteralPath $override -Destination $agents -Force
+                }
+            }
+            Invoke-FixtureSetup '--uninstall'
+            Assert-SetupResult (![IO.File]::Exists($record) -and ![IO.File]::Exists((Join-Path $toolDir 'usage.cjs'))) 'uninstall incomplete'
+            if ($case -eq 'encoding') { Assert-SetupResult ((Get-FileHash -LiteralPath $language).Hash -eq $unknown) 'unknown language file overwritten' }
+            if ($case -ne 'rename') { Assert-SetupResult ((Get-FileHash -LiteralPath $agents).Hash -eq $before) 'original rules changed' }
+            if ($case -in 'copy','rename') { Assert-SetupResult ((Get-FileHash -LiteralPath $override).Hash -eq $before) 'copied rules changed' }
+            Write-Output "PASS $case lifecycle"
             continue
         }
         if ($case -eq 'override') {
@@ -143,6 +199,38 @@ try {
         }
         if ($case -eq 'existing') {
             Test-InstalledCard
+            $test = Join-Path $root 'Appearance.exe'
+            $source = Join-Path $root 'Appearance.cs'
+            [IO.File]::WriteAllText($source,@'
+using System;
+using System.IO;
+namespace TokenLensSetup {
+static class AppearanceTest {
+    static int Main(string[] args){
+        string css=args[0],record=args[1];
+        var setup=new Setup();
+        if(Path.Combine(setup.Folder,"install-state.json")!=record||
+           Path.Combine(Environment.GetEnvironmentVariable("TOKENLENS_TEST_DREAMSKIN"),@"engine\assets\dream-skin.css")!=css)return 1;
+        setup.LoadSettings();
+        if(!setup.Glass)return 2;
+        File.Move(css,css+".hold");
+        setup.SaveCard(setup.Card,65);
+        if(setup.Glass)return 3;
+        string prior=File.ReadAllText(record);
+        try{setup.SaveAppearance(50);return 4;}catch(InvalidOperationException){}
+        if(setup.Glass||setup.Percent!=65||File.Exists(css)||File.ReadAllText(record)!=prior)return 5;
+        File.Move(css+".hold",css);
+        setup.SaveAppearance(50);
+        return setup.Glass&&setup.Percent==50&&File.ReadAllText(css).Contains("50%, transparent")?0:6;
+    }
+}
+}
+'@,$utf8)
+            & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" '/main:TokenLensSetup.AppearanceTest' "/out:$test" @options $source
+            Assert-SetupResult ($LASTEXITCODE -eq 0) 'appearance test compilation'
+            & $test $css $record
+            Assert-SetupResult ($LASTEXITCODE -eq 0) "appearance test returned $LASTEXITCODE"
+            Write-Output 'PASS appearance rejected without CSS, recovered after restore'
             [IO.File]::AppendAllText($agents,'后添加的规则',$utf8)
             [IO.File]::AppendAllText($css,'.after {opacity:.61}',$utf8)
         }

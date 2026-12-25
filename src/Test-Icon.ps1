@@ -8,7 +8,7 @@ if (!$mark -or !$dashboard.Contains($mark.Replace('class="mark"','class="logo"')
 $temp=[IO.Path]::GetTempFileName()
 try {
     & "$PSScriptRoot\New-Icon.ps1" -Destination $temp
-    if ((Get-FileHash $temp).Hash -ne (Get-FileHash "$PSScriptRoot\meter.ico").Hash) {
+    if ((Get-FileHash -LiteralPath $temp).Hash -ne (Get-FileHash -LiteralPath "$PSScriptRoot\meter.ico").Hash) {
         throw 'Stale meter.ico, rebuild with New-Icon.ps1'
     }
     $stream=[IO.File]::OpenRead($temp)

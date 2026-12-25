@@ -16,18 +16,20 @@ function files(dir,depth,match) {
   }
   return list;
 }
-function newest(names){
-  return names.map(f=>[f,fs.statSync(f).mtimeMs]).sort((a,b)=>b[1]-a[1])[0]?.[0];
-}
 function fields(x){
   if(!x)return null;
+  if(x.input_tokens==null&&x.output_tokens==null&&Number.isSafeInteger(x.total_tokens)&&x.total_tokens>=0)return [null,null,null,null,x.total_tokens];
   const a=[x.input_tokens,x.cached_input_tokens??null,x.output_tokens,x.reasoning_output_tokens??null,x.total_tokens??(x.input_tokens+x.output_tokens)];
   if(![a[0],a[2],a[4]].every(Number.isSafeInteger)||a.some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))||a[1]>a[0]||a[3]>a[2])return null;
   return a;
 }
 function zero(){return [0,0,0,0,0]}
 function add(a,b){return a.map((v,i)=>v==null||b[i]==null?null:v+b[i])}
-function diff(a,b){return a.map((v,i)=>v==null||b[i]==null?null:v-b[i])}
+function diff(a,b){
+  const d=a.map((v,i)=>v==null||b[i]==null?null:v-b[i]);
+  if(d.some(v=>v<0)||d[1]>d[0]||d[3]>d[2])return [null,null,null,null,d[4]];
+  return d;
+}
 // Use just the envelope of a tool result. The body can contain megabytes of data.
 function toolReturn(head){
   if(!/"type"\s*:\s*"response_item"/.test(head)||
@@ -39,10 +41,13 @@ function lines(buf,fn){
   let off=0;
   while(off<buf.length){
     const e=buf.indexOf(10,off),end=e<0?buf.length:e;
-    const head=buf.toString('utf8',off,Math.min(end,off+256));
+    const head=buf.toString('utf8',off,Math.min(end,off+1024));
     const result=toolReturn(head);
-    if(result)fn(result);
-    else if(end-off<1024*1024 && /"type"\s*:\s*"(token_usage_record|turn_context|task_started|task_complete|turn_aborted|task_aborted|token_count|item_completed)"/.test(head)){
+    if(result){
+      if(e<0){const tail=toolTail(head);tail.read(buf.subarray(off));if(tail.finish())fn(result)}
+      else fn(result);
+    }
+    else if(end-off<1024*1024 && /"type"\s*:\s*"(session_meta|token_usage_record|turn_context|task_started|task_complete|turn_aborted|task_aborted|token_count|item_completed)"/.test(head)){
       if(end-off>16384&&head.includes('"item_completed"')&&
          !/"type"\s*:\s*"AgentMessage"/.test(buf.toString('utf8',off,off+512))){off=end+1;continue}
       let r;try{r=JSON.parse(buf.toString('utf8',off,end))}catch{}
@@ -51,146 +56,289 @@ function lines(buf,fn){
     off=end+1;
   }
 }
-function stream(fd,len,fn){
-  let partial=Buffer.alloc(0),discard=false;
-  for(let pos=0;pos<len;){
-    let chunk=Buffer.allocUnsafe(Math.min(256*1024,len-pos));
-    const n=fs.readSync(fd,chunk,0,chunk.length,pos);if(!n)break;
-    pos+=n;chunk=chunk.subarray(0,n);
-    if(discard){let e=chunk.indexOf(10);if(e<0)continue;chunk=chunk.subarray(e+1);discard=false}
+function toolTail(head){
+  const result=toolReturn(head);
+  if(!result)return null;
+  let quoted=false,escaped=false,depth=0;
+  return {
+    read(bytes){
+      for(const byte of bytes){
+        if(escaped)escaped=false;
+        else if(quoted&&byte===92)escaped=true;
+        else if(byte===34)quoted=!quoted;
+        else if(!quoted&&byte===123)depth++;
+        else if(!quoted&&byte===125)depth--;
+      }
+    },
+    finish(){return !quoted&&depth===0?result:null}
+  };
+}
+function lineReader(fn){
+  let partial=Buffer.alloc(0),discard=false,tail;
+  return chunk=>{
+    if(!chunk){
+      if(discard){const item=tail?.finish();if(item)fn(item)}
+      else lines(partial,fn);
+      return;
+    }
+    if(discard){
+      const e=chunk.indexOf(10);
+      tail?.read(e<0?chunk:chunk.subarray(0,e));
+      if(e<0)return;
+      const item=tail?.finish();
+      if(item)fn(item);
+      chunk=chunk.subarray(e+1);discard=false;tail=null;
+    }
     if(partial.length)chunk=Buffer.concat([partial,chunk]);
-    let end=chunk.lastIndexOf(10)+1;
+    const end=chunk.lastIndexOf(10)+1;
     lines(chunk.subarray(0,end),fn);partial=chunk.subarray(end);
-    if(partial.length>1024*1024){lines(partial,fn);partial=Buffer.alloc(0);discard=true}
+    if(partial.length>1024*1024){
+      tail=toolTail(partial.toString('utf8',0,1024));
+      tail?.read(partial);
+      partial=Buffer.alloc(0);discard=true;
+    }
+  };
+}
+function stream(fd,len,fn){
+  const feed=lineReader(fn);
+  for(let pos=0;pos<len;){
+    const chunk=Buffer.allocUnsafe(Math.min(256*1024,len-pos));
+    const n=fs.readSync(fd,chunk,0,chunk.length,pos);if(!n)break;
+    pos+=n;feed(chunk.subarray(0,n));
   }
-  lines(partial,fn);
+  feed();
+}
+async function archive(file,collect){
+  const {pipeline}=require('node:stream/promises');
+  const {createZstdDecompress}=require('node:zlib');
+  const feed=lineReader(collect);
+  await pipeline(fs.createReadStream(file),createZstdDecompress({chunkSize:256*1024}),async source=>{
+    for await(const chunk of source)feed(chunk);
+    feed();
+  });
 }
 // Gaps between a tool return and the next response can span a suspended session.
 const maxSampleMinutes=5;
 const validId=value=>typeof value==='string'&&value.length<=256&&/^\S+$/.test(value);
 const positive=value=>Number.isSafeInteger(value)&&value>0;
+const normalized=value=>typeof value==='string'&&uuid.test(value)?value.toLowerCase():value;
+function readPart(file,id,streamArchive=false){
+  const events=[];
+  let meta;
+  function collect(r){
+    const p=r.payload,time=Date.parse(r.timestamp);
+    if(r.type==='session_meta'){
+      if(!meta)meta={id:normalized(p.id),fork:normalized(p.forked_from_id||p.parent_thread_id),start:Date.parse(p.timestamp)||time};
+      return;
+    }
+    if(!Number.isFinite(time))return;
+    const thread=normalized(p?.thread_id??r.thread),turn=normalized(p?.turn_id??r.turn);
+    if(thread!=null&&thread!==id){
+      if(thread===meta?.fork&&time<meta.start){
+        const sum=fields(r.type==='token_usage_record'?p.thread_token_usage:p?.info?.total_token_usage);
+        if(sum)events.push({type:'inherited',time,sum});
+      }
+      return;
+    }
+    if(turn!=null&&!validId(turn))return;
+    const type=r.type==='event_msg'?p.type:r.type;
+    const e={type,time,turn};
+    if(type==='token_usage_record'||type==='token_count'){
+      const record=type==='token_usage_record';
+      if(record&&thread==null&&!meta)return;
+      e.one=fields(record?p.usage:p.info?.last_token_usage);
+      e.sum=fields(record?p.thread_token_usage:p.info?.total_token_usage);
+      e.part=record?fields(p.turn_token_usage):null;
+      e.key=normalized(p.response_id??p.info?.response_id);
+      if((!e.one&&!e.sum)||(e.key!=null&&!validId(e.key)))return;
+    }else if(type==='item_completed'){
+      if(p.item?.type!=='AgentMessage'||!validId(p.item.id))return;
+      if(thread==null&&!meta)return;
+      Object.assign(e,{key:normalized(p.item.id),start:p.started_at_ms,end:p.completed_at_ms,tokens:p.content_token_count});
+    }else if(type==='task_complete'||type==='turn_aborted'||type==='task_aborted'){
+      e.duration=p.duration_ms;e.first=p.time_to_first_token_ms;
+    }else if(type!=='task_started'&&type!=='turn_context'&&type!=='tool_returned')return;
+    events.push(e);
+  }
+  function finish(){
+    if(meta&&(meta.id!==id||meta.fork&&!Number.isFinite(meta.start)))return null;
+    return {events,meta};
+  }
+  if(/\.zst$/i.test(file)){
+    const {zstdDecompressSync}=require('node:zlib');
+    if(!zstdDecompressSync)return null;
+    if(streamArchive)return archive(file,collect).then(finish);
+    lines(zstdDecompressSync(fs.readFileSync(file)),collect);
+  }else{
+    const fd=fs.openSync(file,'r');
+    try{stream(fd,fs.fstatSync(fd).size,collect)}finally{fs.closeSync(fd)}
+  }
+  return finish();
+}
+function sameUsage(a,b){
+  return a&&b&&a[4]===b[4]&&[0,2].every(i=>a[i]==null||b[i]==null||a[i]===b[i]);
+}
+// Legacy and native copies can land one millisecond apart in different files.
+function counterpart(ticks,e,cost,projected=false){
+  for(const ms of [e.time,e.time-1,e.time+1]){
+    const match=ticks.get(ms)?.find(r=>!r.paired&&r.turn===e.turn&&r.segment===e.segment&&
+      !(r.key&&e.key&&r.key!==e.key)&&(!e.sum||(r.sum?sameUsage(r.sum,e.sum):projected&&!r.applied))&&
+      (cost?sameUsage(r.one,cost):sameUsage(r.sum,e.sum)));
+    if(match)return match;
+  }
+}
+function merge(parts){
+  const events=parts.flatMap(part=>part.events).sort((a,b)=>a.time-b.time);
+  const fork=parts.reduce((cut,p)=>p.meta?.fork?Math.min(cut,p.meta.start):cut,Infinity);
+  const seen=new Set(),responses=new Map(),ticks=new Map(),counters=new Map(),rows=[];
+  let current='',inherited=null,segment=0;
+  for(const e of events){
+    if(fork!==Infinity&&e.time<fork){
+      if(e.sum)inherited=e.sum;
+      continue;
+    }
+    if(e.type==='inherited')continue;
+    if(e.type==='task_started'||e.type==='turn_context'){
+      if(e.turn)current=e.turn;
+    }
+    if(e.one||e.sum){
+      e.inferred=e.turn==null;
+      e.turn??=current;
+      if(e.sum?.[4]===0){segment++;rows.push(e);continue}
+      e.segment=segment;
+      const key=JSON.stringify([e.type,e.key??[segment,e.time,e.turn,e.one,e.sum,e.part]]);
+      if(seen.has(key))continue;
+      seen.add(key);
+      if(e.type==='token_usage_record'){
+        if(e.key)responses.set(e.key,e);
+        if(e.sum){
+          if(!counters.has(e.sum[4]))counters.set(e.sum[4],[]);
+          counters.get(e.sum[4]).push(e);
+        }
+        if(!ticks.has(e.time))ticks.set(e.time,[]);
+        ticks.get(e.time).push(e);
+      }
+    }
+    rows.push(e);
+  }
+  for(const e of rows){
+    if(e.type!=='token_count'||e.sum?.[4]===0)continue;
+    // A legacy snapshot can arrive several calls or turns after its response.
+    const mirror=e.sum&&counters.get(e.sum[4])?.find(r=>r.segment===e.segment&&
+      (e.inferred||r.inferred||r.turn===e.turn)&&!(r.key&&e.key&&r.key!==e.key)&&
+      sameUsage(r.sum,e.sum)&&(!e.one?.[4]||sameUsage(r.one,e.one)));
+    const match=responses.get(e.key)||mirror||counterpart(ticks,e,e.one);
+    if(match){
+      match.paired=true;match.sum??=e.sum;e.skip=true;
+    }
+  }
+  return {rows,inherited,ticks};
+}
 function scan(f,id){
-  const fd=fs.openSync(f,'r');
-  try{
-    const turns=new Map(),responses=new Set(),items=new Set();
-    const speed=()=>({tokens:0,ms:0,calls:0});
-    const threadSpeed=speed();
-    let current='',active='',from=NaN,latest=null,stamp='';
-    let total=null,turn=zero(),at='',last,byRecord=zero(),turnRecords=zero(),recordAt='';
-    function select(tid,timestamp){
-      if(current!==tid){
-        current=tid;stamp=timestamp;turn=zero();turnRecords=zero();
-        if(active!==tid)active='';
-      }
-      if(!turns.has(tid))turns.set(tid,{speed:speed(),calls:0,textTokens:0,textMs:0});
-      return turns.get(tid);
+  const names=Array.isArray(f)?f:[f];
+  return snapshot(names.map(file=>readPart(file,normalized(id))).filter(Boolean));
+}
+function snapshot(parts){
+  const {rows,inherited,ticks}=merge(parts);
+  const turns=new Map(),speed=()=>({tokens:0,ms:0,calls:0});
+  const threadSpeed=speed();
+  let current='',active='',from=NaN,at=0;
+  let total=zero(),carried=zero(),baseline=inherited||zero(),cursor=baseline,nativeTotal=0;
+  function select(tid,time){
+    if(current!==tid){
+      current=tid;at=time;
+      if(active!==tid)active='';
     }
-    function advance(t,time){
-      if(time>t.start&&(!t.at||time>Date.parse(t.at)))t.at=new Date(time).toISOString();
+    if(!turns.has(tid))turns.set(tid,{usage:zero(),speed:speed(),calls:0,textTokens:0,textMs:0,items:new Set()});
+    return turns.get(tid);
+  }
+  for(const e of rows){
+    const {time,type}=e;
+    if(e.skip)continue;
+    if(type==='tool_returned'){
+      if(!active||e.turn&&e.turn!==active)continue;
+      from=time;at=time;turns.get(active).last=time;
+      continue;
     }
-    function collect(r){
-      const p=r.payload,time=Date.parse(r.timestamp);
-      if(r.type==='tool_returned'){
-        if((r.thread&&r.thread!==id)||(r.turn&&r.turn!==active))return;
-        if(active&&Number.isFinite(time))from=Math.max(from,time);
-        return;
+    if(type==='task_started'||type==='turn_context'){
+      if(!e.turn||turns.get(e.turn)?.closed)continue;
+      const t=select(e.turn,time);
+      if(type==='task_started'&&t.start==null){
+        active=current;t.start=from=time;
       }
-      if(p.thread_id!=null&&p.thread_id!==id)return;
-      const tid=p.turn_id,type=r.type==='event_msg'?p.type:'';
-      if(r.type==='turn_context'||type==='task_started'){
-        if(!validId(tid))return;
-        const t=select(tid,r.timestamp);
-        if(type==='task_started'&&t.start==null&&Number.isFinite(time)){
-          active=tid;t.start=from=time;
-        }
-        return;
-      }
-      if(type==='task_complete'||type==='turn_aborted'||type==='task_aborted'){
-        if(!validId(tid)||tid!==current)return;
-        const t=turns.get(tid);
-        if(t.closed)return;
-        active='';t.closed=true;
-        t.duration=positive(p.duration_ms)?p.duration_ms:time-t.start;
-        if(Number.isSafeInteger(p.time_to_first_token_ms)&&p.time_to_first_token_ms>=0)t.first=p.time_to_first_token_ms;
-        if(Number.isFinite(time))t.at=r.timestamp;
-        return;
-      }
-      if(type==='item_completed'){
-        const item=p.item;
-        if(!active||tid!==active||p.thread_id!==id||item?.type!=='AgentMessage'||!validId(item.id)||items.has(item.id))return;
-        items.add(item.id);
-        const t=turns.get(tid),start=p.started_at_ms,end=p.completed_at_ms;
-        advance(t,time);
-        if(t.estimate===undefined)t.estimate=positive(start)&&start>t.start&&start<=time?start-t.start:null;
-        if(!positive(start)||start<t.start)return;
-        if(positive(end)&&end>start&&positive(p.content_token_count)){
-          t.textTokens+=p.content_token_count;t.textMs+=end-start;
-        }
-        return;
-      }
-      if(r.type==='token_usage_record'){
-        if(p.thread_id!==id||(tid!=null&&!validId(tid))||(active&&tid!=null&&tid!==active))return;
-        const one=fields(p.usage),sum=fields(p.thread_token_usage),part=fields(p.turn_token_usage);
-        if(!one&&!(sum&&part))return;
-        if(p.response_id!=null){
-          if(!validId(p.response_id)||responses.has(p.response_id))return;
-          responses.add(p.response_id);
-        }
-        const t=select(tid??current,r.timestamp);
-        if(sum&&part)latest={total:sum,turn:part,at:r.timestamp,turnId:current};
-        else if(latest&&one)latest={
-          total:sum||add(latest.total,one),
-          turn:part||(current===latest.turnId?add(latest.turn,one):one),
-          at:r.timestamp,turnId:current
-        };
-        if(active&&tid===active)advance(t,time);
-        t.hasUsage=true;
-        if(!one)return;
-        byRecord=add(byRecord,one);turnRecords=add(turnRecords,one);recordAt=r.timestamp;
-        if(tid&&p.response_id)t.calls++;
-        if(!active||active!==tid||!Number.isFinite(time))return;
-        const ms=time-from,tokens=one[2];
-        from=Math.max(time,from);
-        if(!(ms>0)||ms>maxSampleMinutes*60000||!tokens)return;
-        for(const v of [threadSpeed,t.speed]){v.tokens+=tokens;v.ms+=ms;v.calls++}
-        return;
-      }
-      if(type!=='token_count'||!p.info||(current&&tid!=null&&tid!==current))return;
-      const agg=fields(p.info.total_token_usage);
-      if(last&&agg&&agg[4]===last[4])return;
-      const one=fields(p.info.last_token_usage)||(agg&&(last&&agg[4]>last[4]?diff(agg,last):agg));
-      if(!one)return;
-      if(agg)last=agg;
-      total=agg||add(total||zero(),one);turn=add(turn,one);at=r.timestamp;
-      if(active){turns.get(active).hasUsage=true;advance(turns.get(active),time)}
+      continue;
     }
-    // A single bounded pass keeps timing, deduplication and token snapshots in sync.
-    stream(fd,fs.fstatSync(fd).size,collect);
-    if(!latest){
-      if(byRecord[4]>(total?.[4]||0))latest={total:byRecord,turn:turnRecords[4]?turnRecords:null,at:recordAt};
-      else if(total)latest={total,turn:turn[4]?turn:null,at};
-      else return null;
-    }else if(current!==latest.turnId){latest.turn=null;latest.at=stamp}
-    const thread={durationMs:0,firstMs:0,firstCount:0,textTokens:0,textMs:0,calls:0};
-    let thisTurn;
-    for(const [tid,t] of turns){
-      const duration=t.closed?t.duration:Date.parse(t.at)-t.start;
-      if(t.hasUsage){
-        if(positive(duration))thread.durationMs+=duration;
-        if(t.first!=null){thread.firstMs+=t.first;thread.firstCount++}
-        thread.textTokens+=t.textTokens;thread.textMs+=t.textMs;thread.calls+=t.calls;
-      }
-      if(tid===current){
-        const estimate=!t.closed&&tid===active&&t.estimate;
-        thisTurn={durationMs:positive(duration)?duration:null,firstMs:t.first??(estimate||null),
-          estimated:!!estimate,textTokens:t.textTokens,textMs:t.textMs,calls:t.calls};
-        if(current&&Date.parse(stamp)>Date.parse(latest.at))latest.at=stamp;
-        if(Date.parse(t.at)>Date.parse(latest.at))latest.at=t.at;
-      }
+    if(type==='task_complete'||type==='turn_aborted'||type==='task_aborted'){
+      const tid=e.turn??active,t=turns.get(tid);
+      if(!t||t.closed)continue;
+      if(tid===active)active='';
+      t.closed=true;
+      t.duration=positive(e.duration)?e.duration:time-t.start;
+      if(Number.isSafeInteger(e.first)&&e.first>=0)t.first=e.first;
+      at=time;
+      continue;
     }
-    thread.firstMs=thread.firstCount?thread.firstMs/thread.firstCount:null;
-    return {...latest,turnId:current,speed:{thread:threadSpeed,turn:turns.get(current)?.speed},timing:{thread,turn:thisTurn}};
-  }finally{fs.closeSync(fd)}
+    if(type==='item_completed'){
+      if(!active||e.turn!==active)continue;
+      const t=turns.get(active);
+      if(t.items.has(e.key)||!positive(e.start)||e.start<t.start||e.start>time)continue;
+      t.fallback??=e.start-t.start;
+      if(!positive(e.end)||e.end<=e.start||e.end>time||!positive(e.tokens))continue;
+      t.estimate??=e.start-t.start;
+      t.items.add(e.key);
+      t.textTokens+=e.tokens;t.textMs+=e.end-e.start;
+      t.last=Math.max(t.last||0,e.end);at=Math.max(at,e.end);
+      continue;
+    }
+    const {one,sum,part}=e,tid=e.turn||current,record=type==='token_usage_record';
+    // An older legacy counter cannot reset an authoritative native snapshot.
+    if(!record&&sum?.[4]&&sum[4]<=nativeTotal)continue;
+    // A fork can either continue the inherited counter or start a fresh one.
+    if(sum&&(!sum[4]||sum[4]<(nativeTotal||cursor[4])||baseline[4]&&one&&sum[4]===one[4])){
+      carried=total;baseline=cursor=zero();nativeTotal=0;
+      if(!sum[4])continue;
+    }
+    const delta=sum?diff(sum,cursor):one;
+    if(!record&&delta[4]===0)continue;
+    if(!record&&sum){
+      const copy=counterpart(ticks,e,one||delta,true);
+      if(copy){copy.paired=true;copy.sum??=sum;continue}
+    }
+    const t=turns.get(tid)||select(tid,time);
+    e.applied=true;
+    if(record&&sum)nativeTotal=sum[4];
+    cursor=sum||add(cursor,one);
+    total=add(carried,diff(cursor,baseline));
+    t.usage=part||add(t.usage,one||delta);
+    t.hasUsage=true;t.last=at=time;
+    if(!record||!one)continue;
+    if(tid&&e.key)t.calls++;
+    if(!active||active!==e.turn)continue;
+    const ms=time-from,tokens=one[2];
+    from=time;
+    if(!(ms>0)||ms>maxSampleMinutes*60000||!tokens)continue;
+    for(const v of [threadSpeed,t.speed]){v.tokens+=tokens;v.ms+=ms;v.calls++}
+  }
+  if(!total[4])return null;
+  const thread={durationMs:0,firstMs:0,firstCount:0,textTokens:0,textMs:0,calls:0};
+  let thisTurn;
+  for(const [tid,t] of turns){
+    const duration=t.closed?t.duration:t.last-t.start;
+    if(t.hasUsage){
+      if(positive(duration))thread.durationMs+=duration;
+      if(t.first!=null){thread.firstMs+=t.first;thread.firstCount++}
+      thread.textTokens+=t.textTokens;thread.textMs+=t.textMs;thread.calls+=t.calls;
+    }
+    if(tid===current){
+      const estimate=!t.closed&&tid===active?t.estimate??t.fallback:null;
+      thisTurn={durationMs:positive(duration)?duration:null,firstMs:t.first??estimate??null,
+        estimated:estimate!=null,textTokens:t.textTokens,textMs:t.textMs,calls:t.calls};
+    }
+  }
+  thread.firstMs=thread.firstCount?thread.firstMs/thread.firstCount:null;
+  const turn=turns.get(current).usage;
+  return {total,turn:turn[4]?turn:null,at:new Date(at).toISOString(),turnId:current,
+    speed:{thread:threadSpeed,turn:turns.get(current)?.speed},timing:{thread,turn:thisTurn}};
 }
 function cardOptions(raw){
   const c=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
@@ -216,6 +364,7 @@ const labels={
     firstFinal:'本轮结束时记录的原生首 Token 用时。',
     text:(t,s)=>'已完成的助手正文 '+t+' 个 Token ÷ '+s+' 秒，不含推理和工具调用。',
     noText:'缺少同时具备正文 Token 数和有效起止时间的助手消息。',
+    totalHint:"对话累计包含本地记录中可确认的历史用量。分叉前的已知用量会扣除。调用次数和耗时仅统计有明细的部分。",turnHint:"本轮累计优先使用日志中的本轮计数。",
     callsHint:'按响应 ID 去重的有效模型调用次数，包含没有速度数据的调用。'
   },
   'zh-TW':{
@@ -232,6 +381,7 @@ const labels={
     firstFinal:'本輪結束時記錄的原生首 Token 耗時。',
     text:(t,s)=>'已完成的助手正文 '+t+' 個 Token ÷ '+s+' 秒，不含推理和工具呼叫。',
     noText:'沒有同時具備正文 Token 數與有效起訖時間的助手訊息。',
+    totalHint:"對話累計包含本機記錄中可確認的歷史用量。分支前的已知用量會扣除。呼叫次數與耗時只統計有明細的部分。",turnHint:"本回合優先使用記錄中的回合累計。",
     callsHint:'依回應 ID 去除重複的模型呼叫，包含沒有速度資料的有效呼叫。'
   },
   en:{
@@ -248,6 +398,7 @@ const labels={
     firstFinal:'Time to first token recorded at the end of this turn.',
     text:(t,s)=>'Completed assistant text: '+t+(t==='1'?' token':' tokens')+' ÷ '+s+' s, excluding reasoning and tool calls.',
     noText:'No assistant message has both a text token count and valid start and end times.',
+    totalHint:"Chat totals include earlier usage reported by local counters, minus known usage before a fork. Calls and timing require individual records.",turnHint:"This turn uses the turn counter when available.",
     callsHint:'Valid model calls counted once per response ID, including calls without speed data.'
   },
   ja:{
@@ -264,6 +415,7 @@ const labels={
     firstFinal:'ターン終了時に記録された最初のトークンまでの時間です。',
     text:(t,s)=>'生成済みのアシスタント本文 '+t+' トークン ÷ '+s+' 秒。推論とツール呼び出しは除外します。',
     noText:'本文のトークン数と有効な開始・終了時刻がそろったアシスタントメッセージがありません。',
+    totalHint:"会話の合計には記録された過去の使用量も含み、分岐前の既知の使用量を差し引きます。呼び出し回数と時間は明細がある分のみ集計します。",turnHint:"今回の使用量は、記録があればターンの累計を優先します。",
     callsHint:'応答 ID ごとに重複を除いた有効なモデル呼び出し回数。速度データのない呼び出しも含みます。'
   },
   ko:{
@@ -280,15 +432,24 @@ const labels={
     firstFinal:'이번 턴 종료 시 기록된 첫 토큰 대기 시간입니다.',
     text:(t,s)=>'완료된 어시스턴트 본문 토큰 '+t+'개 ÷ '+s+'초. 추론과 도구 호출은 제외합니다.',
     noText:'본문 토큰 수와 유효한 시작 및 종료 시각이 모두 있는 어시스턴트 메시지가 없습니다.',
+    totalHint:"대화 합계에는 로컬 기록으로 확인된 이전 사용량이 포함되며 분기 이전의 확인된 사용량은 제외됩니다. 호출 수와 시간은 상세 기록이 있는 경우만 집계합니다.",turnHint:"이번 턴의 누적 사용량이 기록되어 있으면 그 값을 우선 사용합니다.",
     callsHint:'응답 ID를 기준으로 중복을 제거한 유효한 모델 호출 횟수입니다. 속도 데이터가 없는 호출도 포함합니다.'
   }
 };
 function selectedLocale(){
   try{
-    const code=fs.readFileSync(path.join(__dirname,'language.txt'),'utf8').trim();
-    if(Object.hasOwn(labels,code))return code;
+    const file=path.join(__dirname,'language.txt');
+    const info=fs.statSync(file,{throwIfNoEntry:false});
+    if(!info&&fs.statSync(path.join(__dirname,'install-state.json'),{throwIfNoEntry:false})?.isFile())return 'zh-CN';
+    if(info?.isFile()&&info.size<=64){
+      const bytes=fs.readFileSync(file);
+      const bom=bytes.length>=2?bytes.readUInt16BE(0):0;
+      const encoding=bom===0xfffe?'utf-16le':bom===0xfeff?'utf-16be':'utf-8';
+      const code=new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/^\p{White_Space}+|\p{White_Space}+$/gu,'');
+      if(bytes.length<=64&&Object.hasOwn(labels,code))return code;
+    }
   }catch{}
-  const locale=Intl.DateTimeFormat().resolvedOptions().locale;
+  const locale=Intl.DateTimeFormat().resolvedOptions().locale.replaceAll('_','-');
   if(/^zh(?:-|$)/i.test(locale))return /-(TW|HK|MO|Hant)(?:-|$)/i.test(locale)?'zh-TW':'zh-CN';
   return /^ja(?:-|$)/i.test(locale)?'ja':/^ko(?:-|$)/i.test(locale)?'ko':'en';
 }
@@ -322,7 +483,7 @@ function renderCard(snap,id,options,locale){
     const durationHint=thread?tr.durationAll:tr.durationOne;
     const firstHint=thread?tr.firstAll(fmt(timing?.firstCount??0)):timing?.estimated?tr.estimate:tr.firstFinal;
     const textHint=timing?.textMs?tr.text(fmt(timing.textTokens),(timing.textMs/1000).toFixed(3)):tr.noText;
-    return render(tmpl('panel'),{...tr,uid,scope,showTiming,durationHint,firstHint,textHint,firstLabel:thread?tr.firstAvg:tr.firstOne,token:tr.token(t),
+    return render(tmpl('panel'),{...tr,uid,scope,totalInfo:thread?tr.totalHint:tr.turnHint,showTiming,durationHint,firstHint,textHint,firstLabel:thread?tr.firstAvg:tr.firstOne,token:tr.token(t),
       duration:elapsed(timing?.durationMs),first:timing?.firstMs===0?'0'+millisecond:(timing?.estimated?'≈':'')+elapsed(timing?.firstMs),
       textTPS:timing?.textMs?(1000*timing.textTokens/timing.textMs).toFixed(1):'—',calls:fmt(timing?.calls||null),tps,speedHint,showTPS,showCache,showReason,details:!compact,rates:showTPS||showCache,hidden:scope!==selected?'hidden':'',total:fmt(t),input:fmt(i),output:fmt(o),reason:fmt(r),
       cached:fmt(c),uncached:fmt(c==null?null:i-c),rate:pct==null?'—':pct.toFixed(2)+'%',width:pct??0});
@@ -333,11 +494,12 @@ function renderCard(snap,id,options,locale){
     timingColumns:showTPS?4:3,columns:2+2*Number(showCache)+Number(showReason),threadSelected:selected==='thread',turnSelected:selected==='turn',
     thread:panel(snap.total,'thread'),turn:panel(snap.turn,'turn')});
   if(/undefined|NaN|\{\{/.test(html))throw Error('Incomplete snapshot');
-  return {name:'token-usage-glass-'+locale+'-'+uid+'.html',html};
+  const digest=createHash('sha256').update(html).digest('hex').slice(0,20);
+  return {name:'token-usage-glass-'+locale+'-'+digest+'.html',html};
 }
-function main(){
-  const id=process.env.CODEX_THREAD_ID;
-  if(!uuid.test(id||'')||(process.env.CODEX_SESSION_ID&&process.env.CODEX_SESSION_ID!==id))return;
+async function main(){
+  const id=normalized(process.env.CODEX_THREAD_ID);
+  if(!uuid.test(id||'')||(process.env.CODEX_SESSION_ID&&normalized(process.env.CODEX_SESSION_ID)!==id))return;
   let card;
   try{
     card=JSON.parse(fs.readFileSync(path.join(__dirname,'install-state.json'),'utf8').replace(/^\uFEFF/,''))?.Card;
@@ -345,17 +507,27 @@ function main(){
   const options=cardOptions(card);
   if(!options.enabled)return;
   const home=process.env.CODEX_HOME||path.join(os.homedir(),'.codex');
-  const dirs=files(path.join(home,'visualizations'),3,e=>e.isDirectory()&&e.name===id);
+  const dirs=files(path.join(home,'visualizations'),3,e=>e.isDirectory()&&normalized(e.name)===id);
   const dir=dirs.sort().at(-1);if(!dir)return;
-  const name=new RegExp('[-]'+id+'(?:_[0-9a-f-]{36})?\\.jsonl$','i');
-  const f=newest(files(path.join(home,'sessions'),3,e=>e.isFile()&&name.test(e.name)));
-  if(!f)return;
-  const snap=scan(f,id);if(!snap)return;
+  const name=new RegExp('^rollout-(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}(?:\\.\\d+)?-)?'+id+'(?:_'+uuid.source.slice(1,-1)+')?\\.jsonl(?:\\.zst)?$','i');
+  const logs=['sessions','archived_sessions'].flatMap(root=>files(path.join(home,root),3,e=>e.isFile()&&name.test(e.name)));
+  const order=file=>path.basename(file).toLowerCase();
+  logs.sort((a,b)=>order(a)<order(b)?-1:order(a)>order(b)?1:0);
+  const parts=[];
+  for(const file of logs){
+    try{
+      const part=await readPart(file,id,true);
+      if(part)parts.push(part);
+    }catch(error){
+      if(!['ENOENT','EACCES','EPERM','EBUSY'].includes(error.code)&&!/^ZSTD_|^Z_/.test(error.code))throw error;
+    }
+  }
+  const snap=snapshot(parts);if(!snap)return;
   const out=renderCard(snap,id,options,selectedLocale()),dest=path.join(dir,out.name);
   try{fs.writeFileSync(dest,out.html,{flag:'wx',encoding:'utf8'})}
   catch(e){if(e.code!=='EEXIST'||!fs.lstatSync(dest).isFile()||fs.readFileSync(dest,'utf8')!==out.html)throw e}
   const ref=JSON.stringify({path:dest.replaceAll('\\','/')});
   console.log('\ue200visualize\ue202'+ref+'\ue201');
 }
-if(require.main===module){try{main()}catch(e){console.error('Token widget unavailable: '+(e.code||'snapshot error'));process.exitCode=1}}
+if(require.main===module)main().catch(e=>{console.error('Token widget unavailable: '+(e.code||'snapshot error'));process.exitCode=1});
 module.exports={scan,view};

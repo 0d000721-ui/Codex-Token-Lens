@@ -48,7 +48,9 @@ static class WindowsUI {
     public static void Restore(string notice){Restore(ManageMessage,notice);}
     static void Restore(int message,string notice){
         IntPtr hwnd=LensLanguage.FindManager();
-        if(hwnd==IntPtr.Zero||message==0||!PostMessage(hwnd,message,IntPtr.Zero,IntPtr.Zero))
+        if(hwnd==IntPtr.Zero)
+            throw new InvalidOperationException(LensLanguage.T("当前配置的管理窗口未就绪。如果另一配置正在运行，请先在托盘菜单中选择「退出托盘」。"));
+        if(message==0||!PostMessage(hwnd,message,IntPtr.Zero,IntPtr.Zero))
             throw new InvalidOperationException(LensLanguage.T("管理窗口尚未就绪，请稍后重试。"));
         ShowWindow(hwnd,9);
         SetForegroundWindow(hwnd);
@@ -164,8 +166,8 @@ sealed class Manager:Form {
     }
     void SendSettings(){
         if(!settingsPending||!ready||busy||removed||IsDisposed)return;
-        settingsPending=false;
         Send(new {kind="settings"});
+        settingsPending=false;
     }
     protected override bool ShowWithoutActivation{get{return setup!=null&&setup.DesktopActivated==true;}}
     async void Start(object sender,EventArgs args){
@@ -216,7 +218,12 @@ sealed class Manager:Form {
             notice=setup.Notice,desktopError=setup.DesktopActivated==false?Setup.DesktopFailure:null});
     }
     async void HandleAction(string action,bool fromTray=false){
-        if(busy||IsDisposed||exiting)return;
+        if(IsDisposed||exiting)return;
+        if(busy){
+            if(action.StartsWith("save/",StringComparison.Ordinal)||action.StartsWith("card/",StringComparison.Ordinal)||action=="uninstall")
+                Send(new {kind="error",message=LensLanguage.T("上一次操作尚未完成，请稍后重试。"),glass=setup.Glass});
+            return;
+        }
         try{
             if(action=="drag"){ReleaseCapture();SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);return;}
             if(action=="min"){WindowState=FormWindowState.Minimized;return;}
@@ -255,20 +262,22 @@ sealed class Manager:Form {
                 Send(new {kind="removed",message=result});return;
             }
             int n;
-            if(action.StartsWith("card/")){
+            if(action.StartsWith("card/",StringComparison.Ordinal)){
                 var request=json.Deserialize<CardRequest>(action.Substring(5));
                 if(request==null||request.card==null||!request.percent.HasValue||request.percent<0||request.percent>95)
                     throw new ArgumentException(LensLanguage.T("卡片设置无效，请检查透明度和显示选项。"));
                 busy=true;
                 await Task.Run(()=>setup.SaveCard(request.card,request.percent.Value));
-            }else if(action.StartsWith("save/")&&Int32.TryParse(action.Substring(5),out n)&&n>=0&&n<=95&&setup.Glass){
+            }else if(action.StartsWith("save/",StringComparison.Ordinal)){
+                if(!Int32.TryParse(action.Substring(5),System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out n)||n>95)
+                    throw new ArgumentException(LensLanguage.T("透明度范围为 0 至 95。"));
                 busy=true;
                 await Task.Run(()=>setup.SaveAppearance(n));
             }else return;
-            Send(new {kind="saved",card=setup.Card,percent=setup.Percent,notice=setup.Notice});
+            Send(new {kind="saved",card=setup.Card,percent=setup.Percent,glass=setup.Glass,notice=setup.Notice});
         }catch(Exception e){
             if(fromTray)WindowsUI.Notify(e.Message,true);
-            else Send(new {kind="error",message=e.Message});
+            else Send(new {kind="error",message=e.Message,glass=setup.Glass});
         }finally{busy=false;SendSettings();}
     }
 }

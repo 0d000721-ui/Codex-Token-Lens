@@ -23,7 +23,7 @@ sealed class CardOptions {
     }
 }
 sealed class Settings {
-    public int Version = 1;
+    public int Version;
     public int Transparency = 80;
     public CardOptions Card=new CardOptions();
     public string SetupPath,SetupHash;
@@ -36,6 +36,11 @@ sealed class Settings {
 sealed class ManagedPart {
     readonly string start, end;
     public ManagedPart(string begin, string finish){start=begin;end=finish;}
+    static bool MarkerLine(string text,int at,int length){
+        int after=at+length;
+        return (at==0||text[at-1]=='\n'||at==1&&text[0]=='\uFEFF')&&
+            (after==text.Length||text[after]=='\n'||text[after]=='\r');
+    }
     public string Edit(string text,string replacement,ref string separator) {
         int a=text.IndexOf(start,StringComparison.Ordinal), b=text.IndexOf(end,StringComparison.Ordinal);
         string nl=text.Contains("\r\n")?"\r\n":"\n";
@@ -45,7 +50,8 @@ sealed class ManagedPart {
             separator=text.Length==0 || text=="\uFEFF" || text.EndsWith("\n") ? "" : nl;
             return text+separator+replacement+nl;
         }
-        if(a<0 || b<a || a!=text.LastIndexOf(start,StringComparison.Ordinal) || b!=text.LastIndexOf(end,StringComparison.Ordinal))
+        if(a<0 || b<a || a!=text.LastIndexOf(start,StringComparison.Ordinal) || b!=text.LastIndexOf(end,StringComparison.Ordinal) ||
+            !MarkerLine(text,a,start.Length)||!MarkerLine(text,b,end.Length))
             throw new InvalidDataException(LensLanguage.T("发现重复或不完整的用量卡标记，已停止。请检查 ")+start);
         b+=end.Length;
         if(replacement!=null){
@@ -138,7 +144,7 @@ sealed class Setup {
     }
     public readonly string Folder;
     public int Percent{get;private set;}
-    public bool Glass{get;private set;}
+    public bool Glass{get{return File.Exists(style);}}
     bool reload,kept,noNode;
     public string Notice{
         get{
@@ -156,9 +162,7 @@ sealed class Setup {
     }
     public void LoadSettings(){
         if(!IsInstalled())throw new IOException(LensLanguage.T("用量卡尚未安装或文件不完整，请先运行安装程序。"));
-        var state=Json.Deserialize<Settings>(Decode(Changes.Read(record)));
-        if(state==null||state.Version!=1)throw new InvalidDataException(LensLanguage.T("安装记录无法识别。"));
-        Glass=File.Exists(style);
+        var state=ReadState(Changes.Read(record));
         Percent=state.Transparency;
         Card=state.Card??new CardOptions();
         GlassStyle(Percent,Card);
@@ -190,6 +194,18 @@ sealed class Setup {
         boardDir=Path.Combine(local,"CodexTokenLens","apps",Hash(Utf8.GetBytes(home.TrimEnd('\\').ToUpperInvariant())).Substring(0,16));
     }
     static string Decode(byte[] b){return b==null?"":Utf8.GetString(b);}
+    static Settings ReadState(byte[] bytes){
+        var state=Json.Deserialize<Settings>(Decode(bytes).TrimStart('\uFEFF'));
+        if(state==null||state.Version!=1||state.Files==null)
+            throw new InvalidDataException(LensLanguage.T("安装记录无法识别，已保留原文件。"));
+        foreach(string name in Components){
+            string hash;
+            if(!state.Files.TryGetValue(name,out hash)||hash==null||hash.Length!=64||!hash.All(Uri.IsHexDigit))
+                throw new InvalidDataException(LensLanguage.T("安装记录无法识别，已保留原文件。"));
+            state.Files[name]=hash.ToUpperInvariant();
+        }
+        return state;
+    }
     public static byte[] Resource(string name){
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload."+name))
         using(var buf=new MemoryStream()){
@@ -224,15 +240,16 @@ sealed class Setup {
             return "data:image/"+mime+";base64,"+Convert.ToBase64String(Changes.Read(file));
         }catch(Exception){return "";}
     }
-    public void SaveAppearance(int transparency){SaveCard(Card,transparency);}
-    public void SaveCard(CardOptions value,int transparency){
+    public void SaveAppearance(int transparency){Save(Card,transparency,true);}
+    public void SaveCard(CardOptions value,int transparency){Save(value,transparency,false);}
+    void Save(CardOptions value,int transparency,bool requireStyle){
         if(value==null)throw new InvalidDataException(LensLanguage.T("未收到用量卡设置。"));
         var patch=GlassStyle(transparency,value);
         var pending=new Changes();
         var old=Changes.Read(record);
-        var state=Json.Deserialize<Settings>(Decode(old));
-        if(state==null||state.Version!=1)throw new IOException(LensLanguage.T("设置文件已更改，请重新打开安装包。"));
-        var css=File.Exists(style)?Changes.Read(style):null;
+        var state=ReadState(old);
+        var css=Glass?Changes.Read(style):null;
+        if(css==null&&requireStyle)throw new InvalidOperationException(LensLanguage.T("未检测到 DreamSkin 样式文件，无法应用透明度。"));
         var changed=false;
         if(css!=null){
             string result=Skin.Edit(Decode(css),patch,ref state.CssSeparator);
@@ -244,11 +261,8 @@ sealed class Setup {
         pending.Add(record,old,Utf8.GetBytes(Json.Serialize(state)));
         pending.Commit(backups);
         Percent=transparency;
-        Card=value;Glass=css!=null;
+        Card=value;
         reload=changed&&!ReloadSkin();
-    }
-    static bool IsOverride(string path){
-        return !String.IsNullOrWhiteSpace(Decode(Changes.Read(path)).TrimStart('\uFEFF'));
     }
     static bool HasNode(){
         if(File.Exists(Environment.GetEnvironmentVariable("CODEX_MCP_NODE_PATH")))return true;
@@ -291,34 +305,35 @@ sealed class Setup {
     public string Update(bool uninstall,int? percent){
         byte[] oldState=Changes.Read(record);
         if(uninstall&&oldState==null)return LensLanguage.T("未检测到此安装包管理的用量卡。");
-        var state=oldState==null?new Settings():Json.Deserialize<Settings>(Decode(oldState));
-        if(state==null||state.Version!=1||state.Files==null)throw new InvalidDataException(LensLanguage.T("安装记录无法识别，已保留原文件。"));
+        var state=oldState==null?new Settings{Version=1}:ReadState(oldState);
         var pending=new Changes();
         string global=Path.Combine(home,"AGENTS.md"),over=Path.Combine(home,"AGENTS.override.md");
-        bool useOverride=uninstall?state.Override:IsOverride(over);
-        string docPath=useOverride?over:global;
-        if(oldState!=null&&useOverride!=state.Override){
-            string last=state.Override?over:global;
-            var prior=Changes.Read(last);
-            if(prior!=null){
-                var remove=Doc.Edit(Decode(prior),null,ref state.DocSeparator);
-                pending.Add(last,prior,remove==""&&state.CreatedDoc?null:Utf8.GetBytes(remove));
-            }
-            state.DocSeparator="";state.CreatedDoc=false;
+        var globalBytes=Changes.Read(global);
+        var overBytes=Changes.Read(over);
+        bool useOverride=!String.IsNullOrWhiteSpace(Decode(overBytes).TrimStart('\uFEFF'));
+        string docPath=useOverride?over:global,otherPath=useOverride?global:over;
+        var orig=useOverride?overBytes:globalBytes;
+        var other=useOverride?globalBytes:overBytes;
+        string inactive=Decode(other);
+        string clean=Doc.Edit(inactive,null,ref state.DocSeparator);
+        if(clean!=inactive){
+            bool createdOther=state.CreatedDoc&&state.Override!=useOverride;
+            pending.Add(otherPath,other,createdOther&&clean.Length==0?null:Utf8.GetBytes(clean));
         }
-        var orig=Changes.Read(docPath);
-        if(oldState==null||state.Override!=useOverride)state.CreatedDoc=orig==null;
+        if(oldState==null||state.Override!=useOverride||orig==null)state.CreatedDoc=orig==null;
         state.Override=useOverride;
         string outDoc=Doc.Edit(Decode(orig),uninstall?null:Decode(Resource("instructions.md")),ref state.DocSeparator);
         var keep=new List<string>();
         var languageFile=Path.Combine(Folder,"language.txt");
         var language=Changes.Read(languageFile);
         if(!uninstall&&language==null){
-            string initial=oldState!=null||Decode(orig).Contains("<!-- codex-token-widget:start -->")?"zh-CN":"auto";
+            string initial=oldState!=null||clean!=inactive||Decode(orig).Contains("<!-- codex-token-widget:start -->")?"zh-CN":"auto";
             pending.Add(languageFile,null,Utf8.GetBytes(initial));
         }
-        if(uninstall&&language!=null&&LensLanguage.Supported(Decode(language).Trim()))
-            pending.Add(languageFile,language,null);
+        if(uninstall&&language!=null){
+            if(LensLanguage.ParseChoice(language)!=null)pending.Add(languageFile,language,null);
+            else keep.Add("language.txt");
+        }
         string legacy=Path.Combine(Folder,Dashboard);
         string legacyHash;
         if(File.Exists(legacy)){
@@ -344,13 +359,12 @@ sealed class Setup {
             }
         }
         bool skinChanged=false;
-        Glass=File.Exists(style);
         state.Transparency=percent??state.Transparency;
         Card=state.Card??new CardOptions();
         state.Card=Card;
         string patch=uninstall?null:GlassStyle(state.Transparency,Card);
-        if(Glass){
-            byte[] old=Changes.Read(style);
+        byte[] old=Glass?Changes.Read(style):null;
+        if(old!=null){
             string css=Decode(old);
             string result=Skin.Edit(css,patch,ref state.CssSeparator);
             skinChanged=result!=css;

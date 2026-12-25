@@ -119,6 +119,12 @@ test('CLI reads sibling Card on every invocation and disabled mode emits nothing
   assert.equal(run(),next);
   const file=fs.readdirSync(dir).find(name=>next.includes(name));
   assert.doesNotMatch(fs.readFileSync(path.join(dir,file),'utf8'),/命中/);
+  assert.match(run('ko-KR'),/glass-zh-CN-/);
+  fs.writeFileSync(language,'\ufeffja','utf16le');
+  assert.match(run('ko-KR'),/glass-ja-/);
+  fs.writeFileSync(language,Buffer.from('\ufeffko','utf16le').swap16());
+  assert.match(run('ja-JP'),/glass-ko-/);
+  fs.writeFileSync(language,' '.repeat(65)+'en');
   assert.match(run('ko-KR'),/glass-ko-/);
   fs.writeFileSync(language,'auto');
   for(const [system,expected] of [['zh-Hant','zh-TW'],['zh-HK','zh-TW'],['zh-MO','zh-TW'],['zh-TW','zh-TW'],
@@ -226,4 +232,185 @@ test('locale and interpolated values cannot introduce markup or paths',()=>{
  const {html}=meter.view({...snapshot,turn:[100,50,50,20,bad]},id,{},'en');
  assert.doesNotMatch(html,/<script>/);
  assert.match(html,/&lt;script&gt;/);
+});
+
+const oldCount=(s,t,sum,last)=>event(s,{type:'token_count',turn_id:t,info:{total_token_usage:sum,last_token_usage:last}});
+const rawCall=(s,t,key,n,extra={})=>event(s,{thread_id:id,turn_id:t,response_id:key,usage:n,...extra},'token_usage_record');
+const units=n=>({input_tokens:100*n,output_tokens:10*n,total_tokens:110*n});
+function scanParts(...parts){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'widget-parts-'));
+ try{
+  const names=parts.map((rows,i)=>{
+   const file=path.join(root,i+'.jsonl');
+   fs.writeFileSync(file,rows.join('\n'));return file;
+  });
+  return meter.scan(names.length===1?names[0]:names,id);
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
+}
+test('merge raw events before deltas, ignore copied counters, and retain reset boundaries',()=>{
+ const a=oldCount(1,'a',units(1)),b=oldCount(2,'a',units(3));
+ const split=scanParts([b],[a,b]);
+ assert.deepEqual(split,scanParts([a,b]));
+ assert.equal(split.total[4],330);
+ assert.equal(scanParts([a,oldCount(2,'a',{total_tokens:0}),oldCount(3,'b',units(1))]).total[4],220);
+ assert.equal(scanParts([b,oldCount(3,'b',{total_tokens:110})]).total[4],440);
+ assert.equal(scanParts([a,oldCount(2,'b',{total_tokens:330})]).turn[4],220);
+});
+test('legacy copies are paired by time and turn while native snapshots preserve unobserved history',()=>{
+ const a=rawCall(1,'a','one',units(1)),legacy=oldCount(1,'a',units(1),units(1));
+ for(const parts of [[[a],[legacy]],[[legacy],[a]]]){
+  const snap=scanParts(...parts);
+  assert.equal(snap.total[4],110);
+  assert.equal(snap.timing.thread.calls,1);
+ }
+ assert.equal(scanParts([legacy,rawCall(2,'b','two',units(1))]).total[4],220);
+ const recent=rawCall(1,'a','first',units(1),{thread_token_usage:units(8),turn_token_usage:units(2)});
+ const snap=scanParts([recent,rawCall(2,'a','next',units(1))]);
+ assert.deepEqual([snap.total[4],snap.turn[4],snap.timing.thread.calls],[990,330,2]);
+});
+test('wrong metadata and inherited turns cannot appear in the child',()=>{
+ const meta=event(5,{id,forked_from_id:'parent'},'session_meta');
+ const before=[meta,start(0,'parent'),oldCount(1,'parent',units(1))];
+ assert.equal(scanParts(before),null);
+ assert.equal(scanParts([event(5,{id:'other'},'session_meta'),oldCount(6,'b',units(9))]),null);
+ assert.equal(scanParts(before,[oldCount(6,'b',units(3))]).total[4],220);
+ const tagged=rawCall(1,'parent','inherited',units(1),{thread_id:'parent',thread_token_usage:units(1)});
+ assert.equal(scanParts([meta,tagged],[oldCount(6,'b',units(3))]).total[4],220);
+ assert.equal(scanParts([...before,rawCall(6,'b','own',units(2))]).total[4],220);
+});
+test('same-ms transitions, cross-file tool waits and ongoing elapsed use the right boundaries',()=>{
+ const a=rawCall(1,'a','first',units(4)),b=rawCall(31,'a','second',units(4));
+ const first=[start(0,'a'),a,tool(31,1700000)];
+ const second=[b,rawCall(33,'a','third',units(8)),event(33,{type:'task_complete',turn_id:'a'}),start(33,'b'),rawCall(34,'b','fourth',units(4)),tool(75)];
+ const snap=scanParts(first,second);
+ assert.deepEqual(snap.speed.thread,{tokens:160,ms:4000,calls:3});
+ assert.equal(snap.timing.turn.durationMs,42000);
+ assert.equal(snap.at,date(75));
+});
+test('only first valid text sample per turn is counted, even after an incomplete copy',()=>{
+ const rows=[start(0,'a'),resp(1,'a',40,40),message('a','shared',1,2,30,{completed_at_ms:null}),
+  message('a','shared',1,2,30),event(3,{type:'task_complete',turn_id:'a',time_to_first_token_ms:320}),
+  event(4,{type:'task_complete',turn_id:'a',time_to_first_token_ms:800}),start(5,'b'),resp(6,'b',40,80),
+  message('a','late',5,6,900),message('b','shared',6,8,60)];
+ const snap=scanParts(rows);
+ assert.deepEqual([snap.timing.thread.textTokens,snap.timing.thread.textMs,snap.timing.thread.firstMs],[90,3000,320]);
+});
+test('a cumulative-only copy after a previous call is matched in either file order',()=>{
+ const earlier=rawCall(1,'a','first',units(1)),later=rawCall(2,'a','second',units(2)),counter=oldCount(2,'a',units(3));
+ for(const pair of [[later,counter],[counter,later]]){
+  const result=scanParts([earlier,pair[0]],[pair[1]]);
+  assert.deepEqual([result.total[4],result.turn[4],result.timing.thread.calls],[330,330,2]);
+ }
+ const updated=scanParts([oldCount(1,'a',{total_tokens:110}),oldCount(2,'a',units(3))]);
+ assert.deepEqual(updated.total,[300,null,30,null,330]);
+});
+test('CLI resolves canonical names, compressed continuations, GUID case and immutable output',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'widget-cli-'));
+ const thread='abcd1234-0000-4000-8000-aaaaaaaaaaaa',other='12345678-0000-4000-8000-bbbbbbbbbbbb';
+ const dir=path.join(root,'visualizations',thread),sessions=path.join(root,'sessions'),archive=path.join(root,'archived_sessions');
+ const name='rollout-2026-01-01T00-00-00-'+thread;
+ const meta=event(0,{id:thread.toUpperCase()},'session_meta');
+ const call=(time,key,n)=>rawCall(time,'a',key,units(n),{thread_id:thread.toUpperCase()});
+ const run=(TZ='UTC',args=[])=>{
+  const env={...process.env,CODEX_HOME:root,CODEX_THREAD_ID:thread.toUpperCase(),CODEX_SESSION_ID:thread,TZ};
+  const ref=require('node:child_process').execFileSync(process.execPath,[...args,path.join(root,'usage.cjs')],{env,encoding:'utf8',windowsHide:true});
+  const output=fs.readdirSync(dir).find(f=>ref.includes(f));
+  assert.ok(output?.startsWith('token-usage-glass-en-'));
+  return {file:output,html:fs.readFileSync(path.join(dir,output),'utf8')};
+ };
+ try{
+  const src=path.dirname(require.resolve(process.env.WIDGET_MODULE||'./usage.cjs'));
+  for(const file of ['usage.cjs','panel.html','widget.html'])fs.copyFileSync(path.join(src,file),path.join(root,file));
+  for(const folder of [dir,sessions,archive])fs.mkdirSync(folder,{recursive:true});
+  fs.writeFileSync(path.join(root,'language.txt'),'en');
+  fs.writeFileSync(path.join(sessions,name+'.jsonl'),[meta,start(0,'a'),call(1,'first',1),tool(31)].join('\n'));
+  fs.writeFileSync(path.join(sessions,'backup-'+thread+'.jsonl'),call(50,'backup',99));
+  fs.writeFileSync(path.join(sessions,name+'_'+'-'.repeat(36)+'.jsonl'),call(51,'loose',99));
+  fs.writeFileSync(path.join(sessions,name+'_'+thread+'.jsonl'),[event(0,{id:other},'session_meta'),call(52,'foreign',99)].join('\n'));
+  const {zstdCompressSync}=require('node:zlib'),data=[meta,call(1,'first',1),call(31,'second',2),call(32,'third',3),tool(42,1700000)].join('\n');
+  fs.writeFileSync(path.join(archive,name+'_'+other+'.jsonl'+(zstdCompressSync?'.zst':'')),zstdCompressSync?zstdCompressSync(data):data);
+  const original=run();
+  assert.match(original.html,/class="tl-total">660</);
+  assert.match(original.html,/≈20\.0/);
+  assert.match(original.html,/42\.00 s/);
+  assert.equal(run().file,original.file);
+  assert.notEqual(run('Asia/Shanghai').file,original.file);
+  fs.appendFileSync(path.join(root,'panel.html'),'\n<!-- revision -->');
+  assert.notEqual(run().file,original.file);
+  assert.equal(fs.readFileSync(path.join(dir,original.file),'utf8'),original.html);
+  if(zstdCompressSync){
+   const stub="const z=require('node:zlib');z.zstdDecompressSync=z.createZstdDecompress=undefined";
+   fs.writeFileSync(path.join(root,'older-node.cjs'),stub);
+   assert.match(run('UTC',['--require',path.join(root,'older-node.cjs')]).html,/class="tl-total">110</);
+  }
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
+});
+test('a valid message start estimates first token independently of the text interval',()=>{
+ const rows=[start(1,'a'),resp(2,'a',40,40),message('a','shared',1,3,30,{completed_at_ms:null})];
+ const estimate=scanParts(rows).timing.turn;
+ assert.deepEqual([estimate.estimated,estimate.firstMs,estimate.textMs,estimate.durationMs],[true,0,0,1000]);
+ const complete=scanParts([...rows,message('a','shared',1,3,30)]).timing.turn;
+ assert.deepEqual([complete.firstMs,complete.textTokens,complete.textMs],[0,30,2000]);
+ const repaired=scanParts([...rows,message('a','shared',1.3,3,30)]).timing.turn;
+ assert.deepEqual([repaired.firstMs,repaired.textTokens,repaired.textMs],[300,30,1700]);
+});
+test('metadata identifies anonymous calls, including only the inherited counter before a fork',()=>{
+ const anonymous=rawCall(1,'a','first',units(1),{thread_id:undefined,thread_token_usage:units(1)});
+ assert.equal(scanParts([anonymous]),null);
+ const own=scanParts([event(0,{id},'session_meta'),start(0,'a'),anonymous]);
+ assert.deepEqual([own.total[4],own.timing.thread.calls,own.speed.thread.ms],[110,1,1000]);
+ const fork=event(2,{id,forked_from_id:'parent'},'session_meta');
+ const child=scanParts([fork,anonymous,start(2,'b'),oldCount(3,'b',units(3))]);
+ assert.deepEqual([child.total[4],child.turn[4],child.timing.thread.calls],[220,220,0]);
+});
+test('explicit reset separates otherwise identical records on the same millisecond',()=>{
+ const first=oldCount(1,'a',units(1)),reset=oldCount(1,'a',{total_tokens:0});
+ const snap=scanParts([first,first,reset,first,first]);
+ assert.deepEqual([snap.total[4],snap.turn[4]],[220,220]);
+});
+test('interleaved calls retain per-turn amounts, elapsed and native completion',()=>{
+ const rows=[start(0,'a'),rawCall(1,'a','a1',units(1)),start(3,'b'),rawCall(4,'b','b1',units(1)),
+  rawCall(5,'a','a2',units(1)),event(6,{type:'task_complete',turn_id:'a',time_to_first_token_ms:150}),rawCall(7,'b','b2',units(1))];
+ const snap=scanParts(rows);
+ assert.deepEqual([snap.total[4],snap.turn[4],snap.turnId,snap.timing.thread.calls],[440,220,'b',4]);
+ assert.deepEqual([snap.timing.thread.durationMs,snap.timing.thread.firstMs,snap.timing.turn.durationMs],[10000,150,4000]);
+});
+test('legacy mirrors one millisecond apart preserve native calls without a turn snapshot',()=>{
+ const calls=[start(0,'a'),rawCall(1,'a','a1',units(1),{thread_token_usage:units(1)}),
+  rawCall(2,'a','a2',units(2),{thread_token_usage:units(3)})];
+ for(const time of [1.999,2,2.001])for(const last of [units(2),undefined]){
+  const snap=scanParts(calls,[oldCount(time,'a',units(3),last)]);
+  assert.deepEqual([snap.total[4],snap.turn[4],snap.timing.thread.calls,snap.speed.thread.ms],[330,330,2,2000]);
+ }
+ const different=scanParts(calls,[oldCount(2.001,'a',units(5),units(2))]);
+ assert.deepEqual([different.total[4],different.turn[4]],[550,550]);
+});
+test('late mirrors and stale legacy counters never restart an authoritative native total',()=>{
+ const bill=(s,n,sum)=>rawCall(s,'a','native-'+s,units(n),{thread_token_usage:units(sum)});
+ const first=bill(1,1,1),second=bill(2,2,3),third=bill(3,3,6),last=bill(5,4,10);
+ const delayed=scanParts([start(0,'a'),first,second,third],[oldCount(4.5,null,units(1),units(1)),
+  oldCount(4.8,null,units(3),units(2)),oldCount(143,null,units(6),units(3))]);
+ assert.deepEqual([delayed.total[4],delayed.turn[4],delayed.timing.thread.calls,delayed.timing.thread.durationMs],[660,660,3,3000]);
+ for(const value of [0,55]){
+  const stale=scanParts([first,oldCount(1.45,null,units(1),units(1)),second,oldCount(2.3,null,units(1),{total_tokens:value}),
+   third,oldCount(4,null,units(4),units(3)),last,oldCount(5.1,null,units(8),units(4))]);
+  assert.deepEqual([stale.total[4],stale.turn[4],stale.timing.thread.calls],[1100,1100,4]);
+ }
+ const distinct=scanParts([first,oldCount(2.3,null,units(2),units(1)),bill(3,3,5)]);
+ assert.deepEqual([distinct.total[4],distinct.turn[4],distinct.timing.thread.calls],[550,550,2]);
+});
+test('a projected total distinguishes consecutive equal costs from copies',()=>{
+ const prior=rawCall(.9,'a','seed',units(1),{thread_token_usage:units(1)}),next=rawCall(1,'a','next',units(1));
+ for(const n of [2,3]){
+  const snap=scanParts([start(0,'a'),prior,next,oldCount(1.001,'a',units(n),units(1))]);
+  assert.deepEqual([snap.total[4],snap.turn[4],snap.timing.thread.calls],[110*n,110*n,2]);
+ }
+});
+test('only a complete tool result advances the last line without a newline',()=>{
+ for(const length of [50,1700000]){
+  const row=event(5,{type:'function_call_output',output:'x'.repeat(length)+'}}'},'response_item');
+  const sample=result=>scanParts([start(0,'a'),resp(1,'a',50,50),result],[resp(6,'a',100,150)]).speed.thread.ms;
+  assert.equal(sample(row.slice(0,-3)),6000);
+  assert.equal(sample(row),2000);
+ }
 });

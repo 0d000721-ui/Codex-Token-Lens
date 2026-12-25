@@ -15,7 +15,7 @@ using System.Security.Cryptography;
 
 namespace TokenLens {
 static class App {
-    public static readonly string Local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CodexTokenLens");
+    public static string Local {get;private set;}
     public static string Bin;
     public static byte[] Resource(string name){
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){
@@ -44,17 +44,23 @@ static class App {
             try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{SetProcessDPIAware();}
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            var home=Environment.GetEnvironmentVariable("CODEX_HOME");
+            if(String.IsNullOrWhiteSpace(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+            home=Path.GetFullPath(home);
+            var profileId=LensLanguage.ProfileId(home);
+            var marker="CodexTokenLens.Dashboard."+profileId;
+            Local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CodexTokenLens","profiles",profileId);
             bool fresh;
-            using(var instance=new Mutex(true,@"Local\CodexTokenLens_Window_v1",out fresh)){
+            using(var instance=new Mutex(true,@"Local\"+marker,out fresh)){
                 if(!fresh){
-                    var own=System.Diagnostics.Process.GetCurrentProcess();
-                    foreach(var proc in System.Diagnostics.Process.GetProcessesByName(own.ProcessName)){
-                        if(proc.Id!=own.Id&&proc.MainWindowHandle!=IntPtr.Zero){
-                            var ptr=proc.MainWindowHandle;
-                            if(IsIconic(ptr))ShowWindow(ptr,9);
-                            SetForegroundWindow(ptr);break;
-                        }
+                    var ptr=LensLanguage.FindWindow(marker);
+                    for(int i=0;ptr==IntPtr.Zero&&i<30;i++){
+                        Thread.Sleep(50);
+                        ptr=LensLanguage.FindWindow(marker);
                     }
+                    if(ptr==IntPtr.Zero)throw new InvalidOperationException(LensLanguage.T("看板窗口尚未就绪，请稍后重试。"));
+                    if(IsIconic(ptr))ShowWindow(ptr,9);
+                    SetForegroundWindow(ptr);
                     return;
                 }
                 AppDomain.CurrentDomain.AssemblyResolve+=(s,a)=>{
@@ -65,13 +71,19 @@ static class App {
                 Bin=Path.Combine(Local,"runtime","4370-1");
                 Directory.CreateDirectory(Bin);
                 Library("libzstd.dll"); Library("WebView2Loader.dll");
-                Run();
+                Run(home,marker);
                 GC.KeepAlive(instance);
             }
         }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,LensLanguage.T("Codex 用量"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
     }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void Run(){CoreWebView2Environment.SetLoaderDllFolderPath(Bin);Application.Run(new Dashboard());}
+    static void Run(string home,string marker){
+        CoreWebView2Environment.SetLoaderDllFolderPath(Bin);
+        using(var form=new Dashboard(home)){
+            LensLanguage.RegisterWindow(form,marker);
+            Application.Run(form);
+        }
+    }
 }
 class Dashboard:Form {
     readonly WebView2 view=new WebView2();
@@ -87,7 +99,7 @@ class Dashboard:Form {
     FormWindowState oldState;
     float scale;
     Size Pixels(int w,int h){return new Size((int)(w*scale),(int)(h*scale));}
-    public Dashboard(){
+    public Dashboard(string home){
         using(var g=CreateGraphics())scale=g.DpiX/96f;
         Text=LensLanguage.T("Codex 用量"); BackColor=Color.FromArgb(245,248,249);
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -97,8 +109,6 @@ class Dashboard:Form {
         var desired=Pixels(1210,836);
         Size=new Size(Math.Min(desired.Width,area.Width-30),Math.Min(desired.Height,area.Height-32));
         view.Dock=DockStyle.Fill;Controls.Add(view);
-        string home=Environment.GetEnvironmentVariable("CODEX_HOME");
-        if(String.IsNullOrWhiteSpace(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
         codexHome=home;
         meter=new Meter(codexHome,Path.Combine(App.Local,"index"));
         timer.Interval=5000;
