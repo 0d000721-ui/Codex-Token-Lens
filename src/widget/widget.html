@@ -1,0 +1,79 @@
+<div id="tl-{{uid}}">
+  <style>
+    html:has(#tl-{{uid}}),body:has(#tl-{{uid}}),body :where(div,main,article,section):has(#tl-{{uid}}){
+      background:transparent!important;
+      padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;
+    }
+    html>body:has(#tl-{{uid}}){padding:var(--visualize-paint-gutter,0px)!important}
+    #tl-{{uid}}{
+      --sky:{{accent}};
+      --aqua:color-mix(in oklab,var(--sky) 53%,var(--viz-series-6));
+      --ink:color-mix(in oklab,var(--foreground) 91%,var(--sky));
+      --sub:color-mix(in oklab,var(--ink) 94%,var(--background));
+      --muted-foreground:var(--ink);
+      position:relative;container-type:inline-size;
+      margin:0;padding:0;color:var(--ink);background:transparent;
+      font-variant-numeric:tabular-nums;
+    }
+    #tl-{{uid}} .tl-glass{
+      position:relative;
+      padding:5px clamp(7px,1.6cqi,12px) 8px;
+      background:transparent;
+      border:0;box-shadow:none;margin:0;
+    }
+    #tl-{{uid}} .tl-head{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding-right:76px;position:relative}
+    #tl-{{uid}} .tl-time{color:var(--sub);white-space:nowrap;font-size:.8em}
+    #tl-{{uid}} .tl-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-top:4px;position:relative}
+    #tl-{{uid}} .tl-total{font-size:clamp(1.38em,4cqi,1.72em);letter-spacing:-.032em;font-weight:600;line-height:1.12}
+    #tl-{{uid}} .tl-label{color:var(--sub);font-size:.82em;white-space:nowrap}
+    #tl-{{uid}} .tl-rates{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px clamp(10px,3cqi,24px)}
+    #tl-{{uid}} .tl-reading{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+    #tl-{{uid}} .tl-value{font-size:1.19em;letter-spacing:-.02em;font-weight:600}
+    #tl-{{uid}} .tl-track{height:4px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--ink) 14%,transparent);margin:7px 0 8px}
+    #tl-{{uid}} .tl-fill{background:linear-gradient(90deg,color-mix(in oklab,var(--sky) 85%,var(--viz-series-5)),var(--sky) 44%,var(--aqua));height:100%;border-radius:inherit}
+    #tl-{{uid}} .tl-stats{display:grid;grid-template-columns:repeat({{columns}},minmax(0,1fr));gap:10px 5px;margin:0}
+    #tl-{{uid}} .tl-stats>div{min-width:0}
+    #tl-{{uid}} .tl-stats dt,#tl-{{uid}} .tl-stats dd{padding:0;margin:0;line-height:1.4}
+    #tl-{{uid}} .tl-stats dd{margin-top:2px;font-size:clamp(.88em,2.2cqi,1em);font-weight:500;letter-spacing:-.013em;overflow-wrap:anywhere}
+    @container (max-width:560px){
+      #tl-{{uid}} .tl-rates{flex-basis:100%}
+      #tl-{{uid}} .tl-stats{grid-template-columns:repeat(min(3,{{columns}}),minmax(0,1fr))}
+    }
+    @container (max-width:420px){
+      #tl-{{uid}} .tl-head{gap:3px}
+      #tl-{{uid}} .tl-time{flex-basis:100%}
+      #tl-{{uid}} .tl-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #tl-{{uid}} .tl-stats:not(.tl-timing)>div:first-child{grid-column:1/-1;display:flex;gap:10px;align-items:baseline}
+      #tl-{{uid}} .tl-row{margin-top:6px;gap:3px 9px}
+    }
+    #tl-{{uid}} .tl-timing{grid-template-columns:repeat({{timingColumns}},minmax(0,1fr));gap:4px 5px;margin-top:7px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+    #tl-{{uid}} .tl-timing dd{margin-top:0}
+    @container (max-width:420px){
+      #tl-{{uid}} .tl-timing{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    #tl-{{uid}} [role="tab"][aria-selected="true"]{box-shadow:inset 0 -2px var(--sky)}
+    #tl-{{uid}} .tl-compact{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding-right:76px}
+    #tl-{{uid}} .tl-compact .tl-head{padding:0}
+    #tl-{{uid}} .tl-compact .tl-row{margin:0;justify-content:flex-start}
+    #tl-{{uid}} .tl-compact .tl-rates{flex-basis:auto;gap:4px 12px}
+    #tl-{{uid}} .tl-compact .tl-total{font-size:1.19em}
+    #tl-{{uid}} .tl-compact section{min-width:0;overflow-wrap:anywhere}
+    #tl-{{uid}} .tl-compact .tl-reading{white-space:normal;flex-wrap:wrap}
+    @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+      #tl-{{uid}} .tl-glass{background:var(--background);backdrop-filter:none;-webkit-backdrop-filter:none}
+      #tl-{{uid}}{--ink:var(--foreground);--sub:var(--foreground)}
+    }
+    @media(forced-colors:active){#tl-{{uid}} .tl-fill{background:Highlight;forced-color-adjust:none}}
+  </style>
+  <div class="tl-glass {{layout}}">
+    <div class="tl-head">
+      <div class="nav nav-pills" role="tablist" aria-label="用量范围">
+        <button class="nav-link{{#threadSelected}} active{{/threadSelected}}" role="tab" type="button" id="tl-{{uid}}-thread" aria-selected="{{threadSelected}}" aria-controls="tl-{{uid}}-thread-panel">对话累计</button>
+        <button class="nav-link{{#turnSelected}} active{{/turnSelected}}" role="tab" type="button" id="tl-{{uid}}-turn" aria-selected="{{turnSelected}}" aria-controls="tl-{{uid}}-turn-panel">本轮</button>
+      </div>
+      {{#showTime}}<span class="tl-time">截至 {{time}}</span>{{/showTime}}
+    </div>
+    {{thread}}
+    {{turn}}
+  </div>
+</div>

@@ -1,0 +1,28 @@
+<section role="tabpanel" id="tl-{{uid}}-{{scope}}-panel" aria-labelledby="tl-{{uid}}-{{scope}}" {{hidden}}>
+  <div class="tl-row">
+    <span><span class="tl-total">{{total}}</span> <span class="tl-label">Token</span></span>
+    {{#rates}}<span class="tl-rates">
+      {{#showTPS}}<span class="tl-reading" data-tooltip="{{speedHint}}">
+        <span class="tl-label">平均输出</span>
+        <span><span class="tl-value">{{tps}}</span> <span class="tl-label">TPS</span></span>
+      </span>{{/showTPS}}
+      {{#showCache}}<span class="tl-reading"><span class="tl-label">缓存命中率</span><span class="tl-value">{{rate}}</span></span>{{/showCache}}
+    </span>{{/rates}}
+  </div>
+  {{#details}}
+  {{#showCache}}<div class="tl-track" role="img" aria-label="缓存命中率 {{rate}}"><div class="tl-fill" style="width:{{width}}%"></div></div>{{/showCache}}
+  <dl class="tl-stats">
+    <div><dt class="tl-label">输入</dt><dd>{{input}}</dd></div>
+    {{#showCache}}<div><dt class="tl-label">命中</dt><dd>{{cached}}</dd></div>
+    <div><dt class="tl-label">未命中</dt><dd>{{uncached}}</dd></div>{{/showCache}}
+    <div><dt class="tl-label">输出</dt><dd>{{output}}</dd></div>
+    {{#showReason}}<div><dt class="tl-label">其中推理</dt><dd>{{reason}}</dd></div>{{/showReason}}
+  </dl>
+  {{#showTiming}}<dl class="tl-stats tl-timing">
+    <div data-tooltip="{{durationHint}}"><dt class="tl-label">耗时</dt><dd>{{duration}}</dd></div>
+    <div data-tooltip="{{firstHint}}"><dt class="tl-label">{{firstLabel}}</dt><dd>{{first}}</dd></div>
+    {{#showTPS}}<div data-tooltip="{{textHint}}"><dt class="tl-label">正文 TPS</dt><dd>{{textTPS}}</dd></div>{{/showTPS}}
+    <div data-tooltip="按响应 ID 去重的有效模型调用次数，包含没有速度数据的调用。"><dt class="tl-label">调用次数</dt><dd>{{calls}}</dd></div>
+  </dl>{{/showTiming}}
+  {{/details}}
+</section>

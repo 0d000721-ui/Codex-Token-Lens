@@ -1,0 +1,53 @@
+/* BEGIN local Codex Token Lens glass v1 */
+/* Blur the wallpaper in the thread compositor, outside the isolated guest.
+   Only the private token-usage-glass- file prefix receives this material. */
+html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
+  --tl-tint: color-mix(in srgb, var(--ds-theme-color-panel, #ddf3ff) 16%, #faf9f5);
+  --tl-sheet: color-mix(in srgb, var(--tl-tint) 20%, transparent);
+  /* Keep the blurred wallpaper bright enough for dark type, even at 95% transparency. */
+  --tl-filter: blur(15px) saturate(125%) contrast(30%) brightness(155%);
+  --tl-composite: multiply;
+  position: relative;
+  isolation: auto;
+  border-radius: 14px;
+  overflow: clip;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tl-sheet);
+  -webkit-backdrop-filter: var(--tl-filter) !important;
+  backdrop-filter: var(--tl-filter) !important;
+}
+html[data-dream-skin="active"][data-theme="dark"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
+  --tl-sheet: rgb(10 22 35 / 20%);
+  --tl-filter: blur(15px) saturate(112%) brightness(38%);
+  --tl-composite: screen;
+}
+/* On opaque guest surfaces let white (or dark-mode black) pass through
+   while keeping text and controls above the blur. */
+html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] > [data-visualization-thread-frame] {
+  position: relative;
+  background: transparent !important;
+  mix-blend-mode: var(--tl-composite) !important;
+}
+html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] :is(webview,iframe,.bg-surface,[data-visualization-thread-frame] > .isolate) {
+  background: transparent !important;
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
+    --tl-sheet: var(--color-surface, Canvas) !important;
+    --tl-composite: normal !important;
+  }
+  html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i]::before {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+/* END local Codex Token Lens glass v1 */
