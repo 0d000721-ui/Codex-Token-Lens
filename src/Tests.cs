@@ -60,8 +60,12 @@ class Tests {
   var bytes=File.ReadAllBytes(bin);
   Need(!Encoding.UTF8.GetString(bytes).Contains("private-"),"cache excludes message content and raw item ids");
   Need(Data.Json().Serialize(group)==Data.Json().Serialize(Group(new Meter(home,cache))),"cached zstd timings match initial scan");
-  bytes[0]=5;File.WriteAllBytes(bin,bytes);
-  Need((int)TurnRow(Group(new Meter(home,cache)),"a")[7]==22&&File.ReadAllBytes(bin)[0]==6,"rebuild old index");
+  int currentFormat=BitConverter.ToInt32(bytes,0);
+  Need(currentFormat>6&&(bool)rows[0][10],"missing model has a translation flag");
+  Array.Copy(BitConverter.GetBytes(6),bytes,4);File.WriteAllBytes(bin,bytes);
+  var rebuilt=Group(new Meter(home,cache));
+  Need((int)TurnRow(rebuilt,"a")[7]==22&&BitConverter.ToInt32(File.ReadAllBytes(bin),0)==currentFormat&&
+       Data.Json().Serialize(group)==Data.Json().Serialize(rebuilt),"rebuild v6 index with metadata and timing intact");
   File.AppendAllText(f,E("event_msg",new{type="item_completed",turn_id="a",started_at_ms=at+9100,completed_at_ms=at+9550,
     content_token_count=33,item=new{type="AgentMessage",id="m2"}},10));
   t=TurnRow(Group(meter),"a");
