@@ -61,6 +61,17 @@ test('default selection, compact turn and per-snapshot filenames',()=>{
  assert.notEqual(full.name,small.name);
  assert.notEqual(full.name,card({Accent:'green'}).name);
 });
+test('scope tabs have no inset underline and cache bars keep the accent',()=>{
+ const full=card().html,compact=card({Scope:'turn',Compact:true}).html;
+ const preview=fs.readFileSync(path.join(__dirname,'../installer/manage.html'),'utf8');
+ for(const [name,html] of Object.entries({full,compact,preview})){
+  assert.doesNotMatch(html,/(?:aria-(?:selected|pressed)="?true|\.nav-link\.active)[^{]*\{[^}]*\binset\s+0(?:px)?\s+-[\d.]+px/i,name);
+ }
+ assert.match(full,/\.tl-fill\s*\{[^}]*background:[^}]*var\(--sky\)/);
+ assert.match(preview,/#fill\s*\{[^}]*background:[^}]*var\(--tone\)/);
+ assert.match(preview,/id="thread" aria-pressed="true">对话累计</);
+ assert.match(preview,/id="turn" aria-pressed="false">本轮</);
+});
 test('optional metrics disappear independently in both panels',()=>{
  for(const [option,pattern] of Object.entries({ShowTime:/截至/,ShowCache:/命中|class="tl-track"|87\.50%|875/,ShowTPS:/TPS|平均输出|助手正文 .*个 Token/,ShowTiming:/耗时|首 Token|正文 TPS|调用次数/,ShowReason:/其中推理/})){
   const result=card({[option]:false,Accent:'green'});

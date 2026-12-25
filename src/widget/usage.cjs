@@ -206,7 +206,7 @@ function view(snap,id,card){
 }
 function renderCard(snap,id,options){
   const {scope:selected,compact,showTiming,showTPS,showCache,showReason,showTime,accent}=options;
-  const uid=createHash('sha256').update(JSON.stringify(['card3',id,snap,options])).digest('hex').slice(0,14);
+  const uid=createHash('sha256').update(JSON.stringify(['card4',id,snap,options])).digest('hex').slice(0,14);
   const render=(src,obj)=>src.replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g,(_,key,body)=>obj[key]?render(body,obj):'')
     .replace(/\{\{(\w+)\}\}/g,(_,key)=>String(obj[key]));
   const tmpl=name=>fs.readFileSync(path.join(__dirname,name+'.html'),'utf8').trim();
