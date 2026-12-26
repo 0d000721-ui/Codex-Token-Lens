@@ -4,7 +4,7 @@
 
 在 Windows 上查看本機 Codex 的 Token 用量、快取命中率、首個 Token 等候時間和輸出速度。回覆下方的用量卡可切換顯示整段對話或本輪的用量。桌面儀表板可依對話、輪次、日期、模型和單次呼叫查看明細。
 
-[下載 v1.2.1 安裝程式（Windows x64）](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [安裝與解除安裝（簡體中文）](安装与管理.md) · [儀表板使用與編譯（簡體中文）](看板使用与编译.md) · [授權條款](LICENSE)
+[下載 v1.2.2 安裝程式（Windows x64）](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [安裝與解除安裝（簡體中文）](安装与管理.md) · [儀表板使用與編譯（簡體中文）](看板使用与编译.md) · [授權條款](LICENSE)
 
 ![繁體中文介面的卡片設定與範例預覽](docs/zh-TW/settings.png)
 
@@ -57,7 +57,7 @@
 
 ## 從原始碼建置
 
-從 [v1.2.1 發行頁面](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.1) 下載 `Codex-Token-Lens-v1.2.1-source.zip`。比對 `SHA256SUMS.txt` 中同名檔案的 SHA-256 雜湊值後解壓縮。在原始碼根目錄開啟 Windows PowerShell，執行下列命令。
+從 [v1.2.2 發行頁面](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.2) 下載 `Codex-Token-Lens-v1.2.2-source.zip`。比對 `SHA256SUMS.txt` 中同名檔案的 SHA-256 雜湊值後解壓縮。在原始碼根目錄開啟 Windows PowerShell，執行下列命令。
 
 ```powershell
 & .\src\build.ps1

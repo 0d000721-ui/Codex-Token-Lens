@@ -230,10 +230,11 @@ sealed class Manager:Form {
             if(action=="close"){Close();return;}
             if(removed)return;
             if(action=="ready"){
-                var photo=setup.Preview();
+                string panelColor,scheme;
+                var photo=setup.Preview(out panelColor,out scheme);
                 ready=true;
                 ApplyLanguage();
-                Send(new {kind="state",card=setup.Card,percent=setup.Percent,glass=setup.Glass,path=setup.Folder,art=photo,notice=setup.Notice,
+                Send(new {kind="state",card=setup.Card,percent=setup.Percent,glass=setup.Glass,path=setup.Folder,art=photo,panelColor,scheme,notice=setup.Notice,
                     desktopError=setup.DesktopActivated==false?Setup.DesktopFailure:null});
                 return;
             }

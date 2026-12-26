@@ -2,10 +2,9 @@
 /* Blur the wallpaper in the thread compositor, outside the isolated guest.
    Only the private token-usage-glass- file prefix receives this material. */
 html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
-  --tl-tint: color-mix(in srgb, var(--ds-theme-color-panel, #ddf3ff) 16%, #faf9f5);
+  --tl-tint: var(--ds-panel, Canvas);
   --tl-sheet: color-mix(in srgb, var(--tl-tint) 20%, transparent);
-  /* Keep the blurred wallpaper bright enough for dark type, even at 95% transparency. */
-  --tl-filter: blur(15px) saturate(125%) contrast(30%) brightness(155%);
+  --tl-filter: blur(15px);
   --tl-composite: multiply;
   position: relative;
   isolation: auto;
@@ -21,14 +20,24 @@ html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-gl
   pointer-events: none;
   inset: 0;
   border-radius: inherit;
+  color-scheme: var(--tl-scheme, inherit);
   background: var(--tl-sheet);
   -webkit-backdrop-filter: var(--tl-filter) !important;
   backdrop-filter: var(--tl-filter) !important;
 }
 html[data-dream-skin="active"][data-theme="dark"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
-  --tl-sheet: rgb(10 22 35 / 20%);
-  --tl-filter: blur(15px) saturate(112%) brightness(38%);
   --tl-composite: screen;
+}
+/* Match the guest ink to the installed wallpaper when the shell uses the opposite scheme. */
+html[data-dream-skin="active"][data-theme="dark"][data-dream-theme-id="@light-theme"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
+  --tl-scheme: light;
+  --tl-composite: multiply;
+  --tl-ink-filter: invert(1) hue-rotate(180deg) contrast(1.25);
+}
+html[data-dream-skin="active"][data-theme="light"][data-dream-theme-id="@dark-theme"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
+  --tl-scheme: dark;
+  --tl-composite: screen;
+  --tl-ink-filter: invert(1) hue-rotate(180deg) contrast(1.25);
 }
 /* On opaque guest surfaces let white (or dark-mode black) pass through
    while keeping text and controls above the blur. */
@@ -36,6 +45,7 @@ html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-gl
   position: relative;
   background: transparent !important;
   mix-blend-mode: var(--tl-composite) !important;
+  filter: var(--tl-ink-filter, none);
 }
 html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] :is(webview,iframe,.bg-surface,[data-visualization-thread-frame] > .isolate) {
   background: transparent !important;
@@ -44,10 +54,12 @@ html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-gl
   html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i] {
     --tl-sheet: var(--color-surface, Canvas) !important;
     --tl-composite: normal !important;
+    --tl-ink-filter: none !important;
   }
   html[data-dream-skin="active"] [data-visualization-frame-anchor*="token-usage-glass-" i]::before {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    color-scheme: inherit !important;
   }
 }
 /* END local Codex Token Lens glass v1 */

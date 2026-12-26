@@ -4,7 +4,7 @@
 
 Windows で、この PC 上の Codex のトークン使用量、キャッシュヒット率、最初のトークンが届くまでの時間、出力速度を確認できます。返信の下に使用量カードを表示でき、デスクトップのダッシュボードでは会話、ターン、日付、モデル、呼び出しごとに内訳を調べられます。
 
-[v1.2.1 Windows x64 版をダウンロード](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [インストールと管理（中国語）](安装与管理.md) · [ダッシュボードとビルド（中国語）](看板使用与编译.md) · [ライセンス](LICENSE)
+[v1.2.2 Windows x64 版をダウンロード](https://github.com/0d000721-ui/Codex-Token-Lens/releases/latest) · [インストールと管理（中国語）](安装与管理.md) · [ダッシュボードとビルド（中国語）](看板使用与编译.md) · [ライセンス](LICENSE)
 
 以下の画面は日本語表示のサンプルです。
 
@@ -57,7 +57,7 @@ Windows x64、.NET Framework 4.8、Microsoft Edge WebView2 ランタイムが必
 
 ## ソースからビルドする
 
-[v1.2.1 のリリースページ](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.1) から `Codex-Token-Lens-v1.2.1-source.zip` をダウンロードします。`SHA256SUMS.txt` の同名ファイルの SHA-256 と照合してから展開します。ソースのルートで Windows PowerShell を開き、次のコマンドを実行します。
+[v1.2.2 のリリースページ](https://github.com/0d000721-ui/Codex-Token-Lens/releases/tag/v1.2.2) から `Codex-Token-Lens-v1.2.2-source.zip` をダウンロードします。`SHA256SUMS.txt` の同名ファイルの SHA-256 と照合してから展開します。ソースのルートで Windows PowerShell を開き、次のコマンドを実行します。
 
 ```powershell
 & .\src\build.ps1

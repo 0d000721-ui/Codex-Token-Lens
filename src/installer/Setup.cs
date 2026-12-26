@@ -214,23 +214,56 @@ sealed class Setup {
         }
     }
     static string Hash(byte[] b){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(b)).Replace("-","");}
-    static string GlassStyle(int transparency,CardOptions options){
+    sealed class GlassTheme {
+        public string Id {get;set;}
+        public string Image {get;set;}
+        public string Ui {get;set;}
+        public Dictionary<string,object> Colors {get;set;}
+        string Color(string key){
+            object value;
+            if(Colors==null||!Colors.TryGetValue(key,out value))return null;
+            string color=value as string;
+            return color!=null&&color.Length==7&&color[0]=='#'&&color.Skip(1).All(Uri.IsHexDigit)?color:null;
+        }
+        public string Panel {get{return Ui=="full"?Color("panel"):null;}}
+        static double Channel(string color,int start){
+            double c=Convert.ToInt32(color.Substring(start,2),16)/255.0;
+            return c<=0.04045?c/12.92:Math.Pow((c+0.055)/1.055,2.4);
+        }
+        public string Scheme {
+            get{
+                string color=Panel??Color("background");
+                if(color==null||String.IsNullOrEmpty(Id)||Id.Length>128||
+                   !Id.All(c=>Char.IsLetterOrDigit(c)||c=='-'||c=='_'))return null;
+                double luminance=0.2126*Channel(color,1)+0.7152*Channel(color,3)+0.0722*Channel(color,5);
+                return luminance>0.179?"light":"dark";
+            }
+        }
+    }
+    GlassTheme ReadTheme(){
+        if(!Glass)return new GlassTheme();
+        try{
+            var path=Path.Combine(skinRoot,"active-theme","theme.json");
+            return Json.Deserialize<GlassTheme>(Decode(Changes.Read(path)).TrimStart('\uFEFF'))??new GlassTheme();
+        }catch(Exception){return new GlassTheme();}
+    }
+    string GlassStyle(int transparency,CardOptions options){
         if(transparency<0 || transparency>95)throw new ArgumentOutOfRangeException("transparency",LensLanguage.T("透明度范围为 0 至 95。"));
         options.Validate();
         string css=Decode(Resource("host.css"));
+        var theme=ReadTheme();
+        if(theme.Scheme!=null)css=css.Replace("@"+theme.Scheme+"-theme",theme.Id);
         return css.Replace("20%, transparent",(100-transparency).ToString(CultureInfo.InvariantCulture)+"%, transparent")
-            .Replace("35 / 20%","35 / "+(100-transparency).ToString(CultureInfo.InvariantCulture)+"%")
             .Replace("blur(15px)","blur("+options.Blur.ToString(CultureInfo.InvariantCulture)+"px)")
             .Replace("border-radius: 14px","border-radius: "+options.Radius.ToString(CultureInfo.InvariantCulture)+"px");
     }
-    public string Preview(){
+    public string Preview(out string panelColor,out string scheme){
+        var theme=ReadTheme();
+        panelColor=theme.Panel;
+        scheme=theme.Scheme;
         try{
-            if(!Glass)return "";
             var dir=Path.Combine(skinRoot,"active-theme");
-            var theme=Json.Deserialize<Dictionary<string,object>>(Decode(Changes.Read(Path.Combine(dir,"theme.json"))));
-            object value;
-            if(theme==null||!theme.TryGetValue("image",out value))return "";
-            var name=value as string;
+            var name=theme.Image;
             if(String.IsNullOrEmpty(name)||name!=Path.GetFileName(name)||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0)return "";
             var ext=Path.GetExtension(name).ToLowerInvariant();
             if(ext!=".jpg"&&ext!=".jpeg"&&ext!=".png"&&ext!=".webp")return "";

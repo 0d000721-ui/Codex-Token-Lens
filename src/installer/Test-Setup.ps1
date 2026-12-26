@@ -191,8 +191,10 @@ try {
                 Assert-SetupResult ([IO.File]::ReadAllText($agents).Contains($otherRule)) 'existing directives changed'
                 $style = [IO.File]::ReadAllText($css)
                 Assert-SetupResult ($style.Contains($otherStyle)) 'existing CSS changed'
-                Assert-SetupResult ($style -match '--tl-sheet:\s*color-mix\([^\r\n]* 35%, transparent\)' -and
-                    $style -match '--tl-sheet:\s*rgb\([^\r\n]* / 35%\)') "light/dark transparency lost on install $run"
+                Assert-SetupResult ($style -match '--tl-tint:\s*var\(--ds-panel,\s*Canvas\)' -and
+                    $style -match '--tl-sheet:\s*color-mix\(in srgb,\s*var\(--tl-tint\) 35%, transparent\)' -and
+                    $style -match '--tl-filter:\s*blur\(15px\);' -and
+                    $style -notmatch '(?s)\[data-theme="dark"\][^{]*\{[^}]*--tl-(?:sheet|tint|filter):') "theme panel color or transparency lost on install $run"
             } else {
                 Assert-SetupResult (-not [IO.File]::Exists($css)) 'created a DreamSkin CSS file without DreamSkin'
             }
@@ -213,7 +215,29 @@ static class AppearanceTest {
            Path.Combine(Environment.GetEnvironmentVariable("TOKENLENS_TEST_DREAMSKIN"),@"engine\assets\dream-skin.css")!=css)return 1;
         setup.LoadSettings();
         if(!setup.Glass)return 2;
+        string dir=Path.Combine(Environment.GetEnvironmentVariable("TOKENLENS_TEST_DREAMSKIN"),"active-theme");
+        Directory.CreateDirectory(dir);
+        string theme=Path.Combine(dir,"theme.json"),panel,scheme;
+        File.WriteAllText(theme,"{\"id\":\"sky\",\"ui\":\"full\",\"colors\":{\"panel\":\"#DdF3fF\"}}",System.Text.Encoding.UTF8);
+        if(setup.Preview(out panel,out scheme)!=""||panel!="#DdF3fF"||scheme!="light")return 7;
+        setup.SaveAppearance(65);
+        var light=File.ReadAllText(css);
+        if(!light.Contains("data-theme=\"dark\"][data-dream-theme-id=\"sky\"]"))return 10;
+        File.WriteAllText(theme,"{\"id\":\"night\",\"colors\":{\"background\":\"#131313\"}}");
+        setup.Preview(out panel,out scheme);
+        if(panel!=null||scheme!="dark")return 11;
+        setup.SaveAppearance(65);
+        var dark=File.ReadAllText(css);
+        if(!dark.Contains("data-theme=\"light\"][data-dream-theme-id=\"night\"]")||dark.Contains("\"sky\""))return 12;
+        File.WriteAllBytes(Path.Combine(dir,"art.png"),new byte[]{1,2,3});
+        foreach(string fields in new[]{"\"ui\":\"full\",\"colors\":{\"panel\":\"#abc\"}",
+            "\"id\":\"invalid]\",\"colors\":{\"background\":\"#131313\"}",
+            "\"ui\":\"wallpaper-only\",\"colors\":{\"panel\":\"#DdF3fF\"}","\"colors\":{\"panel\":\"#DdF3fF\"}"}){
+            File.WriteAllText(theme,"{\"image\":\"art.png\","+fields+"}");
+            if(setup.Preview(out panel,out scheme)!="data:image/png;base64,AQID"||panel!=null||scheme!=null)return 8;
+        }
         File.Move(css,css+".hold");
+        if(setup.Preview(out panel,out scheme)!=""||panel!=null||scheme!=null)return 9;
         setup.SaveCard(setup.Card,65);
         if(setup.Glass)return 3;
         string prior=File.ReadAllText(record);
@@ -230,7 +254,7 @@ static class AppearanceTest {
             Assert-SetupResult ($LASTEXITCODE -eq 0) 'appearance test compilation'
             & $test $css $record
             Assert-SetupResult ($LASTEXITCODE -eq 0) "appearance test returned $LASTEXITCODE"
-            Write-Output 'PASS appearance rejected without CSS, recovered after restore'
+            Write-Output 'PASS preview panel color and fallback, appearance rejected without CSS and recovered after restore'
             [IO.File]::AppendAllText($agents,'后添加的规则',$utf8)
             [IO.File]::AppendAllText($css,'.after {opacity:.61}',$utf8)
         }
